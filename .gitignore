@@ -55,3 +55,6 @@ vitest.config.*.timestamp*
 
 # Temporary MCP snapshots
 .playwright-mcp/
+
+# Vercel local state
+.vercel
