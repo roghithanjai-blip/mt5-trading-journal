@@ -1,3 +1,4 @@
+
 import {
   Account,
   Trade,
@@ -198,14 +199,14 @@ export function generateSampleTrades(count = 64): Trade[] {
 
     const profit = isClosed
       ? calculateTradeProfit({
-          symbol,
-          direction,
-          entryPrice,
-          exitPrice,
-          volume,
-          commission,
-          swap,
-        })
+        symbol,
+        direction,
+        entryPrice,
+        exitPrice,
+        volume,
+        commission,
+        swap,
+      })
       : null;
 
     const strategyId =

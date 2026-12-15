@@ -3,9 +3,22 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { supabase } from '@/lib/supabase';
-import { LayoutDashboard, Mail, Lock, User, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Mail,
+  Lock,
+  User,
+  AlertCircle,
+  CheckCircle2,
+  FlaskConical,
+} from 'lucide-react';
 
 type AuthMode = 'signin' | 'signup' | 'forgot';
+
+export const TEST_ACCOUNT_CREDENTIALS = {
+  email: 'trader.test@mt5journal.dev',
+  password: 'Test@1234',
+} as const;
 
 interface AuthPageProps {
   onSuccess?: () => void;
@@ -18,6 +31,7 @@ export function AuthPage({ onSuccess }: AuthPageProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
@@ -25,6 +39,62 @@ export function AuthPage({ onSuccess }: AuthPageProps) {
     setMode(next);
     setError(null);
     setInfoMessage(null);
+  };
+
+  const signInWithCredentials = async (loginEmail: string, loginPassword: string) => {
+    if (!supabase) {
+      setError('Supabase client is not configured.');
+      return;
+    }
+
+    setError(null);
+    setInfoMessage(null);
+    setIsSubmitting(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (signInError) throw signInError;
+      onSuccess?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUseTestAccount = async () => {
+    setMode('signin');
+    setEmail(TEST_ACCOUNT_CREDENTIALS.email);
+    setPassword(TEST_ACCOUNT_CREDENTIALS.password);
+    await signInWithCredentials(
+      TEST_ACCOUNT_CREDENTIALS.email,
+      TEST_ACCOUNT_CREDENTIALS.password
+    );
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (!supabase) {
+      setError('Supabase client is not configured.');
+      return;
+    }
+
+    setError(null);
+    setInfoMessage(null);
+    setIsGoogleLoading(true);
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      if (oauthError) throw oauthError;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setIsGoogleLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -75,10 +145,12 @@ export function AuthPage({ onSuccess }: AuthPageProps) {
         if (data.session) {
           onSuccess?.();
         } else {
-          setInfoMessage(
-            'Account created! Please check your email to confirm your address before signing in.'
-          );
+          // Account created; switch directly to login when Supabase Confirm Email is disabled
+          // or inform user if Confirm Email is still enabled on the Supabase project.
           setMode('signin');
+          setInfoMessage(
+            'Account created. You can sign in now (if Supabase "Confirm email" is still enabled, turn it off in Auth → Providers → Email).'
+          );
         }
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -146,12 +218,12 @@ export function AuthPage({ onSuccess }: AuthPageProps) {
               {mode === 'signin'
                 ? 'Sign in to access your synced accounts and trade history'
                 : mode === 'signup'
-                ? 'Start journaling across multiple MT5 & broker accounts'
+                ? 'Create an account and log in immediately'
                 : 'Enter your email to receive a password reset link'}
             </CardDescription>
           </CardHeader>
 
-          <CardContent>
+          <CardContent className="space-y-4">
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
                 <div
@@ -256,6 +328,55 @@ export function AuthPage({ onSuccess }: AuthPageProps) {
                 )}
               </div>
             </form>
+
+            {mode !== 'forgot' && (
+              <>
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-border-primary" />
+                  <span className="mx-3 text-xs uppercase text-text-muted">or</span>
+                  <div className="flex-grow border-t border-border-primary" />
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full rounded-md gap-2"
+                  onClick={handleGoogleSignIn}
+                  loading={isGoogleLoading}
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#EA4335"
+                      d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.6 12 2.6 6.8 2.6 2.6 6.8 2.6 12s4.2 9.4 9.4 9.4c5.4 0 9-3.8 9-9.1 0-.6-.1-1.1-.2-1.6H12z"
+                    />
+                  </svg>
+                  Continue with Google
+                </Button>
+
+                {/* Pre-configured Dummy Test Account */}
+                <div className="p-3 rounded-lg bg-bg-secondary border border-border-secondary space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-text-primary flex items-center gap-1.5">
+                      <FlaskConical className="h-3.5 w-3.5 text-accent-primary" />
+                      Test Account
+                    </span>
+                    <span className="font-mono text-text-secondary">
+                      {TEST_ACCOUNT_CREDENTIALS.email} / {TEST_ACCOUNT_CREDENTIALS.password}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full rounded-md"
+                    onClick={handleUseTestAccount}
+                    disabled={isSubmitting}
+                  >
+                    Sign In with Test Account
+                  </Button>
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
