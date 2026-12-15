@@ -12,6 +12,7 @@ import {
   Plus,
   Settings as SettingsIcon,
   User,
+  LogOut,
 } from 'lucide-react';
 
 interface TopNavProps {
@@ -19,6 +20,7 @@ interface TopNavProps {
   strategies?: Strategy[];
   availableSymbols?: string[];
   currentAccount: Account | null;
+  selectedAccountId?: string | null;
   onAccountChange: (accountId: string) => void;
   dateRange: DateRange;
   onDateRangeChange: (range: DateRange) => void;
@@ -26,6 +28,7 @@ interface TopNavProps {
   onFiltersChange: (filters: TradeFilters) => void;
   onAddTrade?: () => void;
   onNavigate?: (path: string) => void;
+  onSignOut?: () => void;
   onOpenMobileMenu?: () => void;
   userName?: string;
   userEmail?: string;
@@ -37,6 +40,7 @@ export function TopNav({
   strategies = [],
   availableSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'XAUUSD', 'BTCUSD', 'ETHUSD'],
   currentAccount,
+  selectedAccountId,
   onAccountChange,
   dateRange,
   onDateRangeChange,
@@ -44,6 +48,7 @@ export function TopNav({
   onFiltersChange,
   onAddTrade,
   onNavigate,
+  onSignOut,
   onOpenMobileMenu,
   userName = 'Trader',
   userEmail = 'trader@mt5journal.local',
@@ -58,10 +63,15 @@ export function TopNav({
   const filterRef = useRef<HTMLDivElement>(null);
   const dateRef = useRef<HTMLDivElement>(null);
 
-  const accountOptions: SelectOption[] = accounts.map((acc) => ({
-    value: acc.id,
-    label: `${acc.name} (${acc.currency})`,
-  }));
+  const accountOptions: SelectOption[] = [
+    ...(accounts.length > 1
+      ? [{ value: 'all', label: `All Accounts (${accounts.length})` }]
+      : []),
+    ...accounts.map((acc) => ({
+      value: acc.id,
+      label: `${acc.name} (${acc.currency})`,
+    })),
+  ];
 
   const dateRangeOptions: SelectOption[] = [
     { value: 'today', label: 'Today' },
@@ -363,9 +373,9 @@ export function TopNav({
             <Select
               aria-label="Select trading account"
               options={accountOptions}
-              value={currentAccount?.id || ''}
+              value={selectedAccountId ?? currentAccount?.id ?? ''}
               onChange={(e) => onAccountChange(e.target.value)}
-              className="w-44"
+              className="w-48"
             />
           </div>
 
@@ -404,6 +414,19 @@ export function TopNav({
                   >
                     <SettingsIcon className="h-4 w-4" />
                     Settings
+                  </button>
+                )}
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProfileOpen(false);
+                      onSignOut();
+                    }}
+                    className="w-full px-3 py-2 text-left text-sm text-accent-danger hover:bg-accent-danger/10 flex items-center gap-2 border-t border-border-primary"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Sign Out
                   </button>
                 )}
               </div>

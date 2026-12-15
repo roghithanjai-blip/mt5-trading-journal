@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, createContext, useContext, ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import type { Session } from '@supabase/supabase-js';
 import { Dashboard } from '@/components/trading/Dashboard';
 import { TradingAccounts } from '@/components/trading/TradingAccounts';
 import {
@@ -13,6 +14,7 @@ import { Analytics } from '@/components/trading/Analytics';
 import { Strategies } from '@/components/trading/Strategies';
 import { Settings } from '@/components/trading/Settings';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { AuthPage } from '@/components/auth/AuthPage';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -28,11 +30,17 @@ import {
   DailyPnL,
   WinLossDistribution,
 } from '@/types';
-import { createDefaultSeedState, DEFAULT_SYMBOLS } from '@/mocks/data';
+import {
+  createDefaultSeedState,
+  DEFAULT_SYMBOLS,
+  INITIAL_STRATEGIES,
+  INITIAL_TAGS,
+} from '@/mocks/data';
 import {
   calculateMetrics,
   computeStrategyStats,
   computeTagStats,
+  DEFAULT_SETTINGS,
   exportTradesToCsv,
   generateDailyPnL,
   generateEquityCurve,
@@ -43,10 +51,29 @@ import {
   savePersistedState,
   StrategyStats,
 } from '@/lib/journal-store';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  clearAllUserTrades,
+  createAccountRecord,
+  createStrategyRecord,
+  createTagRecord,
+  deleteAccountRecord,
+  deleteStrategyRecord,
+  deleteTagRecord,
+  deleteTradeRecord,
+  loadUserJournal,
+  saveUserSettingsRecord,
+  updateAccountRecord,
+  updateStrategyRecord,
+  updateTagRecord,
+  upsertTradeRecord,
+} from '@/lib/supabase-journal';
 import { generateId } from '@/lib/utils';
+import { Loader2, AlertCircle, X } from 'lucide-react';
 
 interface AppContextType {
   currentAccount: Account | null;
+  selectedAccountId: string | null;
   accounts: Account[];
   trades: Trade[];
   filteredTrades: Trade[];
@@ -54,6 +81,7 @@ interface AppContextType {
   strategies: StrategyStats[];
   tags: Tag[];
   availableSymbols: string[];
+  signedUrlMap: Record<string, string>;
   filters: TradeFilters;
   dateRange: DateRange;
   currentPage: number;
@@ -72,11 +100,15 @@ interface AppContextType {
   editingTag: Tag | null;
   settings: JournalSettings;
   isDemoData: boolean;
+  isSyncing: boolean;
+  syncError: string | null;
   dashboardMetrics: DashboardMetrics;
   equityCurve: EquityPoint[];
   dailyPnL: DailyPnL[];
   winLossDistribution: WinLossDistribution[];
-  setCurrentAccount: (account: Account | null) => void;
+  userEmail: string;
+  clearSyncError: () => void;
+  setSelectedAccountId: (accountId: string | null) => void;
   setFilters: (filters: TradeFilters) => void;
   setDateRange: (range: DateRange) => void;
   setCurrentPage: (page: number) => void;
@@ -87,9 +119,9 @@ interface AppContextType {
   openAddTrade: () => void;
   openEditTrade: (trade: Trade) => void;
   closeTradeForm: () => void;
-  handleTradeSubmit: (data: TradeFormSubmitPayload) => void;
-  handleDeleteTrade: (trade: Trade) => void;
-  handleDuplicateTrade: (trade: Trade) => void;
+  handleTradeSubmit: (data: TradeFormSubmitPayload) => Promise<void>;
+  handleDeleteTrade: (trade: Trade) => Promise<void>;
+  handleDuplicateTrade: (trade: Trade) => Promise<void>;
   openAddAccount: () => void;
   openEditAccount: (account: Account) => void;
   closeAccountForm: () => void;
@@ -101,23 +133,24 @@ interface AppContextType {
     equity: number;
     leverage: number;
     isActive: boolean;
-  }) => void;
-  handleDeleteAccount: (account: Account) => void;
+  }) => Promise<void>;
+  handleDeleteAccount: (account: Account) => Promise<void>;
   openAddStrategy: () => void;
   openEditStrategy: (strategy: Strategy) => void;
   closeStrategyForm: () => void;
-  handleStrategySubmit: (data: { name: string; description: string; color: string }) => void;
-  handleDeleteStrategy: (strategy: Strategy) => void;
+  handleStrategySubmit: (data: { name: string; description: string; color: string }) => Promise<void>;
+  handleDeleteStrategy: (strategy: Strategy) => Promise<void>;
   openAddTag: () => void;
   openEditTag: (tag: Tag) => void;
   closeTagForm: () => void;
-  handleTagSubmit: (data: { name: string; color: string }) => void;
-  handleDeleteTag: (tag: Tag) => void;
-  handleSaveSettings: (settings: JournalSettings) => void;
+  handleTagSubmit: (data: { name: string; color: string }) => Promise<void>;
+  handleDeleteTag: (tag: Tag) => Promise<void>;
+  handleSaveSettings: (settings: JournalSettings) => Promise<void>;
   handleExportCsv: () => void;
   handleExportJson: () => void;
   handleResetDemo: () => void;
-  handleClearTrades: () => void;
+  handleClearTrades: () => Promise<void>;
+  handleSignOut?: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -148,10 +181,35 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-function AppProvider({ children }: { children: ReactNode }) {
+function AppProvider({
+  children,
+  session,
+}: {
+  children: ReactNode;
+  session: Session | null;
+}) {
+  const userId = session?.user?.id || null;
+  const userEmail = session?.user?.email || DEFAULT_SETTINGS.email;
+
   const [journal, setJournal] = useState<JournalPersistedState>(() => {
+    if (isSupabaseConfigured) {
+      return {
+        version: 1,
+        currentAccountId: 'all',
+        accounts: [],
+        trades: [],
+        strategies: [],
+        tags: [],
+        settings: { ...DEFAULT_SETTINGS, email: userEmail },
+        isDemoData: false,
+      };
+    }
     return loadPersistedState() ?? createDefaultSeedState();
   });
+
+  const [signedUrlMap, setSignedUrlMap] = useState<Record<string, string>>({});
+  const [isSyncing, setIsSyncing] = useState<boolean>(Boolean(isSupabaseConfigured && userId));
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const [filters, setFiltersState] = useState<TradeFilters>({ search: '' });
   const [dateRange, setDateRangeState] = useState<DateRange>(() => getDefaultDateRange());
@@ -173,22 +231,119 @@ function AppProvider({ children }: { children: ReactNode }) {
   const [showTagForm, setShowTagForm] = useState(false);
   const [editingTag, setEditingTag] = useState<Tag | null>(null);
 
+  // Persist to localStorage only in local/offline mode
   useEffect(() => {
-    savePersistedState(journal);
+    if (!isSupabaseConfigured) {
+      savePersistedState(journal);
+    }
   }, [journal]);
 
-  const currentAccount = useMemo(
-    () =>
-      journal.accounts.find((a) => a.id === journal.currentAccountId) ||
+  // Load user data from Supabase when signed in
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userId) return;
+
+    let cancelled = false;
+    async function initUserJournal() {
+      setIsSyncing(true);
+      setSyncError(null);
+      try {
+        let loaded = await loadUserJournal(userId!, userEmail);
+
+        // Provision a clean starter setup for brand-new users
+        if (
+          loaded.accounts.length === 0 &&
+          loaded.strategies.length === 0 &&
+          loaded.tags.length === 0 &&
+          loaded.trades.length === 0
+        ) {
+          const starterAccount = await createAccountRecord(userId!, {
+            name: 'Main MT5 Account',
+            broker: 'IC Markets',
+            currency: 'USD',
+            balance: 10000,
+            equity: 10000,
+            leverage: 30,
+            isActive: true,
+          });
+          const starterStrategies = await Promise.all(
+            INITIAL_STRATEGIES.map((s) =>
+              createStrategyRecord(userId!, {
+                name: s.name,
+                description: s.description,
+                color: s.color,
+              })
+            )
+          );
+          const starterTags = await Promise.all(
+            INITIAL_TAGS.map((t) =>
+              createTagRecord(userId!, {
+                name: t.name,
+                color: t.color,
+              })
+            )
+          );
+          const fullName =
+            (session?.user?.user_metadata?.full_name as string | undefined) || 'Trader';
+          const initialSettings = {
+            ...DEFAULT_SETTINGS,
+            fullName,
+            email: userEmail,
+          };
+          await saveUserSettingsRecord(userId!, initialSettings);
+
+          loaded = {
+            accounts: [starterAccount],
+            strategies: starterStrategies,
+            tags: starterTags,
+            trades: [],
+            settings: initialSettings,
+            signedUrlMap: {},
+          };
+        }
+
+        if (cancelled) return;
+        setSignedUrlMap(loaded.signedUrlMap);
+        setJournal({
+          version: 1,
+          currentAccountId: loaded.accounts.length > 1 ? 'all' : loaded.accounts[0]?.id ?? null,
+          accounts: loaded.accounts,
+          trades: loaded.trades,
+          strategies: loaded.strategies,
+          tags: loaded.tags,
+          settings: loaded.settings,
+          isDemoData: false,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setSyncError(err instanceof Error ? err.message : 'Failed to load journal from Supabase');
+        }
+      } finally {
+        if (!cancelled) setIsSyncing(false);
+      }
+    }
+
+    initUserJournal();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, userEmail, session?.user?.user_metadata?.full_name]);
+
+  const selectedAccountId = journal.currentAccountId;
+  const isAllAccounts = selectedAccountId === 'all' && journal.accounts.length > 0;
+
+  const currentAccount = useMemo(() => {
+    if (isAllAccounts) return null;
+    return (
+      journal.accounts.find((a) => a.id === selectedAccountId) ||
       journal.accounts[0] ||
-      null,
-    [journal.accounts, journal.currentAccountId]
-  );
+      null
+    );
+  }, [journal.accounts, selectedAccountId, isAllAccounts]);
 
   const accountTrades = useMemo(() => {
-    if (!currentAccount) return journal.trades;
+    if (isAllAccounts || !currentAccount) return journal.trades;
     return journal.trades.filter((t) => t.accountId === currentAccount.id);
-  }, [journal.trades, currentAccount]);
+  }, [journal.trades, currentAccount, isAllAccounts]);
 
   const strategies = useMemo(
     () => computeStrategyStats(journal.strategies, accountTrades),
@@ -279,12 +434,15 @@ function AppProvider({ children }: { children: ReactNode }) {
 
   const dashboardMetrics = useMemo(() => calculateMetrics(filteredTrades), [filteredTrades]);
 
+  const combinedBalance = useMemo(() => {
+    if (currentAccount) return currentAccount.balance;
+    return journal.accounts.reduce((sum, a) => sum + a.balance, 0);
+  }, [currentAccount, journal.accounts]);
+
   const equityCurve = useMemo(() => {
-    const startBal = currentAccount
-      ? Math.max(100, currentAccount.balance - dashboardMetrics.netPnL)
-      : 10000;
+    const startBal = Math.max(100, combinedBalance - dashboardMetrics.netPnL);
     return generateEquityCurve(filteredTrades, startBal);
-  }, [filteredTrades, currentAccount, dashboardMetrics.netPnL]);
+  }, [filteredTrades, combinedBalance, dashboardMetrics.netPnL]);
 
   const dailyPnL = useMemo(() => generateDailyPnL(filteredTrades), [filteredTrades]);
   const winLossDistribution = useMemo(
@@ -292,10 +450,10 @@ function AppProvider({ children }: { children: ReactNode }) {
     [filteredTrades]
   );
 
-  const setCurrentAccount = (account: Account | null) => {
+  const setSelectedAccountId = (accountId: string | null) => {
     setJournal((prev) => ({
       ...prev,
-      currentAccountId: account ? account.id : null,
+      currentAccountId: accountId,
     }));
     setCurrentPage(1);
   };
@@ -320,109 +478,199 @@ function AppProvider({ children }: { children: ReactNode }) {
     setCurrentPage(1);
   };
 
-  const handleTradeSubmit = (data: TradeFormSubmitPayload) => {
-    const account = journal.accounts.find((a) => a.id === data.accountId) || currentAccount;
+  const handleTradeSubmit = async (data: TradeFormSubmitPayload) => {
+    const account =
+      journal.accounts.find((a) => a.id === data.accountId) ||
+      currentAccount ||
+      journal.accounts[0];
     const now = new Date();
     const entryTime = new Date(data.entryTime);
     const exitTime = data.exitTime ? new Date(data.exitTime) : null;
+    setSyncError(null);
 
-    if (editingTrade) {
-      const updatedTrade: Trade = {
-        ...editingTrade,
-        accountId: data.accountId,
-        symbol: data.symbol,
-        direction: data.direction,
-        entryPrice: data.entryPrice,
-        exitPrice: data.exitPrice ?? null,
-        volume: data.volume,
-        entryTime,
-        exitTime,
-        commission: data.commission,
-        swap: data.swap,
-        profit: data.profit ?? null,
-        profitCurrency: account?.currency || editingTrade.profitCurrency,
-        status: data.status,
-        strategyId: data.strategyId || null,
-        tags: data.tags || [],
-        notes: data.notes || '',
-        screenshotUrls: data.screenshotUrls,
-        updatedAt: now,
-      };
-      setJournal((prev) => ({
-        ...prev,
-        trades: prev.trades.map((t) => (t.id === editingTrade.id ? updatedTrade : t)),
-      }));
-    } else {
-      const newTrade: Trade = {
-        id: `trd-${generateId()}`,
-        accountId: data.accountId,
-        symbol: data.symbol,
-        direction: data.direction,
-        entryPrice: data.entryPrice,
-        exitPrice: data.exitPrice ?? null,
-        volume: data.volume,
-        entryTime,
-        exitTime,
-        commission: data.commission,
-        swap: data.swap,
-        profit: data.profit ?? null,
-        profitCurrency: account?.currency || 'USD',
-        status: data.status,
-        strategyId: data.strategyId || null,
-        tags: data.tags || [],
-        notes: data.notes || '',
-        screenshotUrls: data.screenshotUrls,
-        createdAt: now,
-        updatedAt: now,
-      };
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        const { trade: savedTrade, signedUrlMap: newUrls } = await upsertTradeRecord(userId, {
+          id: editingTrade?.id,
+          accountId: data.accountId,
+          symbol: data.symbol,
+          direction: data.direction,
+          entryPrice: data.entryPrice,
+          exitPrice: data.exitPrice ?? null,
+          volume: data.volume,
+          entryTime,
+          exitTime,
+          commission: data.commission,
+          swap: data.swap,
+          profit: data.profit ?? null,
+          profitCurrency: account?.currency || editingTrade?.profitCurrency || 'USD',
+          status: data.status,
+          strategyId: data.strategyId || null,
+          tags: data.tags || [],
+          notes: data.notes || '',
+          screenshotUrls: data.screenshotUrls,
+        });
 
-      setJournal((prev) => ({
-        ...prev,
-        currentAccountId: newTrade.accountId,
-        trades: [newTrade, ...prev.trades],
-      }));
+        setSignedUrlMap((prev) => ({ ...prev, ...newUrls }));
+        setJournal((prev) => ({
+          ...prev,
+          currentAccountId:
+            prev.currentAccountId === 'all' ? 'all' : savedTrade.accountId,
+          trades: editingTrade
+            ? prev.trades.map((t) => (t.id === editingTrade.id ? savedTrade : t))
+            : [savedTrade, ...prev.trades],
+        }));
+      } else {
+        if (editingTrade) {
+          const updatedTrade: Trade = {
+            ...editingTrade,
+            accountId: data.accountId,
+            symbol: data.symbol,
+            direction: data.direction,
+            entryPrice: data.entryPrice,
+            exitPrice: data.exitPrice ?? null,
+            volume: data.volume,
+            entryTime,
+            exitTime,
+            commission: data.commission,
+            swap: data.swap,
+            profit: data.profit ?? null,
+            profitCurrency: account?.currency || editingTrade.profitCurrency,
+            status: data.status,
+            strategyId: data.strategyId || null,
+            tags: data.tags || [],
+            notes: data.notes || '',
+            screenshotUrls: data.screenshotUrls,
+            updatedAt: now,
+          };
+          setJournal((prev) => ({
+            ...prev,
+            trades: prev.trades.map((t) => (t.id === editingTrade.id ? updatedTrade : t)),
+          }));
+        } else {
+          const newTrade: Trade = {
+            id: `trd-${generateId()}`,
+            accountId: data.accountId,
+            symbol: data.symbol,
+            direction: data.direction,
+            entryPrice: data.entryPrice,
+            exitPrice: data.exitPrice ?? null,
+            volume: data.volume,
+            entryTime,
+            exitTime,
+            commission: data.commission,
+            swap: data.swap,
+            profit: data.profit ?? null,
+            profitCurrency: account?.currency || 'USD',
+            status: data.status,
+            strategyId: data.strategyId || null,
+            tags: data.tags || [],
+            notes: data.notes || '',
+            screenshotUrls: data.screenshotUrls,
+            createdAt: now,
+            updatedAt: now,
+          };
+          setJournal((prev) => ({
+            ...prev,
+            currentAccountId:
+              prev.currentAccountId === 'all' ? 'all' : newTrade.accountId,
+            trades: [newTrade, ...prev.trades],
+          }));
+        }
+      }
 
-      // Ensure dateRange includes the newly logged trade
       if (entryTime.getTime() < dateRange.from.getTime()) {
         setDateRangeState((prev) => ({ ...prev, from: entryTime }));
       }
       if (entryTime.getTime() > dateRange.to.getTime()) {
         setDateRangeState((prev) => ({ ...prev, to: entryTime }));
       }
-    }
 
-    setShowTradeForm(false);
-    setEditingTrade(null);
-  };
-
-  const handleDeleteTrade = (trade: Trade) => {
-    setJournal((prev) => ({
-      ...prev,
-      trades: prev.trades.filter((t) => t.id !== trade.id),
-    }));
-    if (selectedTradeId === trade.id) {
-      setSelectedTradeId(null);
+      setShowTradeForm(false);
+      setEditingTrade(null);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to save trade');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
-  const handleDuplicateTrade = (trade: Trade) => {
+  const handleDeleteTrade = async (trade: Trade) => {
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await deleteTradeRecord(trade);
+      }
+      setJournal((prev) => ({
+        ...prev,
+        trades: prev.trades.filter((t) => t.id !== trade.id),
+      }));
+      if (selectedTradeId === trade.id) {
+        setSelectedTradeId(null);
+      }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to delete trade');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDuplicateTrade = async (trade: Trade) => {
     const now = new Date();
-    const copy: Trade = {
-      ...trade,
-      id: `trd-${generateId()}`,
-      entryTime: now,
-      exitTime: trade.status === 'closed' ? now : null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    setJournal((prev) => ({
-      ...prev,
-      trades: [copy, ...prev.trades],
-    }));
-    setSelectedTradeId(copy.id);
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        const { trade: copy, signedUrlMap: newUrls } = await upsertTradeRecord(userId, {
+          accountId: trade.accountId,
+          symbol: trade.symbol,
+          direction: trade.direction,
+          entryPrice: trade.entryPrice,
+          exitPrice: trade.exitPrice,
+          volume: trade.volume,
+          entryTime: now,
+          exitTime: trade.status === 'closed' ? now : null,
+          commission: trade.commission,
+          swap: trade.swap,
+          profit: trade.profit,
+          profitCurrency: trade.profitCurrency,
+          status: trade.status,
+          strategyId: trade.strategyId,
+          tags: trade.tags,
+          notes: trade.notes,
+          screenshotUrls: [],
+        });
+        setSignedUrlMap((prev) => ({ ...prev, ...newUrls }));
+        setJournal((prev) => ({
+          ...prev,
+          trades: [copy, ...prev.trades],
+        }));
+        setSelectedTradeId(copy.id);
+      } else {
+        const copy: Trade = {
+          ...trade,
+          id: `trd-${generateId()}`,
+          entryTime: now,
+          exitTime: trade.status === 'closed' ? now : null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        setJournal((prev) => ({
+          ...prev,
+          trades: [copy, ...prev.trades],
+        }));
+        setSelectedTradeId(copy.id);
+      }
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to duplicate trade');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleAccountSubmit = (data: {
+  const handleAccountSubmit = async (data: {
     name: string;
     broker: string;
     currency: string;
@@ -432,136 +680,260 @@ function AppProvider({ children }: { children: ReactNode }) {
     isActive: boolean;
   }) => {
     const now = new Date();
-    if (editingAccount) {
-      setJournal((prev) => ({
-        ...prev,
-        accounts: prev.accounts.map((acc) =>
-          acc.id === editingAccount.id
-            ? {
-                ...acc,
-                ...data,
-                marginFree: data.equity - acc.marginUsed,
-                updatedAt: now,
-              }
-            : acc
-        ),
-      }));
-    } else {
-      const newAccount: Account = {
-        id: `acc-${generateId()}`,
-        name: data.name,
-        broker: data.broker,
-        currency: data.currency,
-        balance: data.balance,
-        equity: data.equity,
-        marginUsed: 0,
-        marginFree: data.equity,
-        leverage: data.leverage,
-        isActive: data.isActive,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setJournal((prev) => ({
-        ...prev,
-        currentAccountId: newAccount.id,
-        accounts: [...prev.accounts, newAccount],
-      }));
-    }
-    setShowAccountForm(false);
-    setEditingAccount(null);
-  };
-
-  const handleDeleteAccount = (account: Account) => {
-    if (journal.accounts.length <= 1) return;
-    setJournal((prev) => {
-      const remaining = prev.accounts.filter((a) => a.id !== account.id);
-      return {
-        ...prev,
-        accounts: remaining,
-        trades: prev.trades.filter((t) => t.accountId !== account.id),
-        currentAccountId:
-          prev.currentAccountId === account.id ? remaining[0]?.id ?? null : prev.currentAccountId,
-      };
-    });
-  };
-
-  const handleStrategySubmit = (data: { name: string; description: string; color: string }) => {
-    const now = new Date();
-    if (editingStrategy) {
-      setJournal((prev) => ({
-        ...prev,
-        strategies: prev.strategies.map((s) =>
-          s.id === editingStrategy.id ? { ...s, ...data, updatedAt: now } : s
-        ),
-      }));
-    } else {
-      setJournal((prev) => ({
-        ...prev,
-        strategies: [
-          ...prev.strategies,
-          {
-            id: `strat-${generateId()}`,
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        if (editingAccount) {
+          const updated = await updateAccountRecord(editingAccount.id, {
+            ...data,
+            marginUsed: editingAccount.marginUsed,
+          });
+          setJournal((prev) => ({
+            ...prev,
+            accounts: prev.accounts.map((acc) => (acc.id === editingAccount.id ? updated : acc)),
+          }));
+        } else {
+          const created = await createAccountRecord(userId, data);
+          setJournal((prev) => ({
+            ...prev,
+            currentAccountId: prev.currentAccountId === 'all' ? 'all' : created.id,
+            accounts: [...prev.accounts, created],
+          }));
+        }
+      } else {
+        if (editingAccount) {
+          setJournal((prev) => ({
+            ...prev,
+            accounts: prev.accounts.map((acc) =>
+              acc.id === editingAccount.id
+                ? {
+                    ...acc,
+                    ...data,
+                    marginFree: data.equity - acc.marginUsed,
+                    updatedAt: now,
+                  }
+                : acc
+            ),
+          }));
+        } else {
+          const newAccount: Account = {
+            id: `acc-${generateId()}`,
             name: data.name,
-            description: data.description,
-            color: data.color,
+            broker: data.broker,
+            currency: data.currency,
+            balance: data.balance,
+            equity: data.equity,
+            marginUsed: 0,
+            marginFree: data.equity,
+            leverage: data.leverage,
+            isActive: data.isActive,
             createdAt: now,
             updatedAt: now,
-          },
-        ],
-      }));
+          };
+          setJournal((prev) => ({
+            ...prev,
+            currentAccountId: prev.currentAccountId === 'all' ? 'all' : newAccount.id,
+            accounts: [...prev.accounts, newAccount],
+          }));
+        }
+      }
+      setShowAccountForm(false);
+      setEditingAccount(null);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to save account');
+    } finally {
+      setIsSyncing(false);
     }
-    setShowStrategyForm(false);
-    setEditingStrategy(null);
   };
 
-  const handleDeleteStrategy = (strategy: Strategy) => {
-    setJournal((prev) => ({
-      ...prev,
-      strategies: prev.strategies.filter((s) => s.id !== strategy.id),
-      trades: prev.trades.map((t) =>
-        t.strategyId === strategy.id ? { ...t, strategyId: null } : t
-      ),
-    }));
+  const handleDeleteAccount = async (account: Account) => {
+    if (journal.accounts.length <= 1) return;
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await deleteAccountRecord(account.id);
+      }
+      setJournal((prev) => {
+        const remaining = prev.accounts.filter((a) => a.id !== account.id);
+        return {
+          ...prev,
+          accounts: remaining,
+          trades: prev.trades.filter((t) => t.accountId !== account.id),
+          currentAccountId:
+            prev.currentAccountId === account.id ? remaining[0]?.id ?? null : prev.currentAccountId,
+        };
+      });
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to delete account');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleTagSubmit = (data: { name: string; color: string }) => {
+  const handleStrategySubmit = async (data: {
+    name: string;
+    description: string;
+    color: string;
+  }) => {
     const now = new Date();
-    if (editingTag) {
-      setJournal((prev) => ({
-        ...prev,
-        tags: prev.tags.map((t) => (t.id === editingTag.id ? { ...t, ...data } : t)),
-      }));
-    } else {
-      setJournal((prev) => ({
-        ...prev,
-        tags: [
-          ...prev.tags,
-          {
-            id: `tag-${generateId()}`,
-            name: data.name,
-            color: data.color,
-            createdAt: now,
-          },
-        ],
-      }));
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        if (editingStrategy) {
+          const updated = await updateStrategyRecord(editingStrategy.id, data);
+          setJournal((prev) => ({
+            ...prev,
+            strategies: prev.strategies.map((s) => (s.id === editingStrategy.id ? updated : s)),
+          }));
+        } else {
+          const created = await createStrategyRecord(userId, data);
+          setJournal((prev) => ({
+            ...prev,
+            strategies: [...prev.strategies, created],
+          }));
+        }
+      } else {
+        if (editingStrategy) {
+          setJournal((prev) => ({
+            ...prev,
+            strategies: prev.strategies.map((s) =>
+              s.id === editingStrategy.id ? { ...s, ...data, updatedAt: now } : s
+            ),
+          }));
+        } else {
+          setJournal((prev) => ({
+            ...prev,
+            strategies: [
+              ...prev.strategies,
+              {
+                id: `strat-${generateId()}`,
+                name: data.name,
+                description: data.description,
+                color: data.color,
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+          }));
+        }
+      }
+      setShowStrategyForm(false);
+      setEditingStrategy(null);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to save strategy');
+    } finally {
+      setIsSyncing(false);
     }
-    setShowTagForm(false);
-    setEditingTag(null);
   };
 
-  const handleDeleteTag = (tag: Tag) => {
-    setJournal((prev) => ({
-      ...prev,
-      tags: prev.tags.filter((t) => t.id !== tag.id),
-      trades: prev.trades.map((tr) => ({
-        ...tr,
-        tags: tr.tags.filter((id) => id !== tag.id),
-      })),
-    }));
+  const handleDeleteStrategy = async (strategy: Strategy) => {
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await deleteStrategyRecord(strategy.id);
+      }
+      setJournal((prev) => ({
+        ...prev,
+        strategies: prev.strategies.filter((s) => s.id !== strategy.id),
+        trades: prev.trades.map((t) =>
+          t.strategyId === strategy.id ? { ...t, strategyId: null } : t
+        ),
+      }));
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to delete strategy');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleSaveSettings = (settings: JournalSettings) => {
-    setJournal((prev) => ({ ...prev, settings }));
+  const handleTagSubmit = async (data: { name: string; color: string }) => {
+    const now = new Date();
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        if (editingTag) {
+          const updated = await updateTagRecord(editingTag.id, data);
+          setJournal((prev) => ({
+            ...prev,
+            tags: prev.tags.map((t) => (t.id === editingTag.id ? updated : t)),
+          }));
+        } else {
+          const created = await createTagRecord(userId, data);
+          setJournal((prev) => ({
+            ...prev,
+            tags: [...prev.tags, created],
+          }));
+        }
+      } else {
+        if (editingTag) {
+          setJournal((prev) => ({
+            ...prev,
+            tags: prev.tags.map((t) => (t.id === editingTag.id ? { ...t, ...data } : t)),
+          }));
+        } else {
+          setJournal((prev) => ({
+            ...prev,
+            tags: [
+              ...prev.tags,
+              {
+                id: `tag-${generateId()}`,
+                name: data.name,
+                color: data.color,
+                createdAt: now,
+              },
+            ],
+          }));
+        }
+      }
+      setShowTagForm(false);
+      setEditingTag(null);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to save tag');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteTag = async (tag: Tag) => {
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await deleteTagRecord(tag.id);
+      }
+      setJournal((prev) => ({
+        ...prev,
+        tags: prev.tags.filter((t) => t.id !== tag.id),
+        trades: prev.trades.map((tr) => ({
+          ...tr,
+          tags: tr.tags.filter((id) => id !== tag.id),
+        })),
+      }));
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to delete tag');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSaveSettings = async (settings: JournalSettings) => {
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await saveUserSettingsRecord(userId, settings);
+      }
+      setJournal((prev) => ({ ...prev, settings }));
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to save settings');
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -580,26 +952,46 @@ function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const handleResetDemo = () => {
+    if (isSupabaseConfigured) return;
     setJournal(createDefaultSeedState());
     setDateRangeState(getDefaultDateRange());
     setFiltersState({ search: '' });
     setCurrentPage(1);
   };
 
-  const handleClearTrades = () => {
-    setJournal((prev) => ({
-      ...prev,
-      trades: [],
-      isDemoData: false,
-    }));
-    setSelectedTradeId(null);
-    setCurrentPage(1);
+  const handleClearTrades = async () => {
+    setSyncError(null);
+    try {
+      if (isSupabaseConfigured && userId) {
+        setIsSyncing(true);
+        await clearAllUserTrades(userId);
+      }
+      setJournal((prev) => ({
+        ...prev,
+        trades: [],
+        isDemoData: false,
+      }));
+      setSelectedTradeId(null);
+      setCurrentPage(1);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to clear trades');
+    } finally {
+      setIsSyncing(false);
+    }
   };
+
+  const handleSignOut =
+    isSupabaseConfigured && supabase
+      ? async () => {
+          await supabase!.auth.signOut();
+        }
+      : undefined;
 
   return (
     <AppContext.Provider
       value={{
         currentAccount,
+        selectedAccountId,
         accounts: journal.accounts,
         trades: paginatedTrades,
         filteredTrades: sortedTrades,
@@ -607,6 +999,7 @@ function AppProvider({ children }: { children: ReactNode }) {
         strategies,
         tags,
         availableSymbols,
+        signedUrlMap,
         filters,
         dateRange,
         currentPage,
@@ -625,11 +1018,15 @@ function AppProvider({ children }: { children: ReactNode }) {
         editingTag,
         settings: journal.settings,
         isDemoData: journal.isDemoData,
+        isSyncing,
+        syncError,
         dashboardMetrics,
         equityCurve,
         dailyPnL,
         winLossDistribution,
-        setCurrentAccount,
+        userEmail,
+        clearSyncError: () => setSyncError(null),
+        setSelectedAccountId,
         setFilters,
         setDateRange,
         setCurrentPage,
@@ -699,6 +1096,7 @@ function AppProvider({ children }: { children: ReactNode }) {
         handleExportJson,
         handleResetDemo,
         handleClearTrades,
+        handleSignOut,
       }}
     >
       {children}
@@ -714,20 +1112,23 @@ function AppRoutes() {
     strategies,
     availableSymbols,
     currentAccount,
+    selectedAccountId,
     dateRange,
     filters,
-    setCurrentAccount,
+    setSelectedAccountId,
     setDateRange,
     setFilters,
     openAddTrade,
+    handleSignOut,
     settings,
+    userEmail,
+    isSyncing,
+    syncError,
+    clearSyncError,
   } = useApp();
 
   const handleAccountChange = (accountId: string) => {
-    const account = accounts.find((a) => a.id === accountId);
-    if (account) {
-      setCurrentAccount(account);
-    }
+    setSelectedAccountId(accountId || null);
   };
 
   return (
@@ -738,23 +1139,47 @@ function AppRoutes() {
       strategies={strategies}
       availableSymbols={availableSymbols}
       currentAccount={currentAccount}
+      selectedAccountId={selectedAccountId}
       onAccountChange={handleAccountChange}
       dateRange={dateRange}
       onDateRangeChange={setDateRange}
       filters={filters}
       onFiltersChange={setFilters}
       onAddTrade={openAddTrade}
+      onSignOut={handleSignOut}
       userName={settings.fullName}
-      userEmail={settings.email}
+      userEmail={userEmail || settings.email}
     >
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/accounts" element={<AccountsPage />} />
-        <Route path="/trades" element={<TradeHistoryPage />} />
-        <Route path="/analytics" element={<AnalyticsPage />} />
-        <Route path="/strategies" element={<StrategiesPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-      </Routes>
+      {syncError && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-accent-danger/10 border border-accent-danger/30 text-accent-danger text-sm"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 flex-shrink-0" />
+            <span>{syncError}</span>
+          </div>
+          <button type="button" onClick={clearSyncError} aria-label="Dismiss error">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {isSyncing && accounts.length === 0 ? (
+        <div className="flex items-center justify-center py-24 text-text-secondary gap-2">
+          <Loader2 className="h-5 w-5 animate-spin text-accent-primary" />
+          <span>Syncing your trading journal...</span>
+        </div>
+      ) : (
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/trades" element={<TradeHistoryPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/strategies" element={<StrategiesPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      )}
     </MainLayout>
   );
 }
@@ -769,6 +1194,7 @@ function DashboardPage() {
     filteredTrades,
     totalTrades,
     currentAccount,
+    accounts,
     strategies,
     isDemoData,
     openTradeDetails,
@@ -785,6 +1211,7 @@ function DashboardPage() {
       recentTrades={filteredTrades}
       totalFilteredTrades={totalTrades}
       currentAccount={currentAccount}
+      accounts={accounts}
       strategies={strategies}
       isDemoData={isDemoData}
       onTradeClick={openTradeDetails}
@@ -799,24 +1226,19 @@ function AccountsPage() {
   const {
     accounts,
     currentAccount,
-    setCurrentAccount,
+    selectedAccountId,
+    setSelectedAccountId,
     openAddAccount,
     openEditAccount,
     handleDeleteAccount,
   } = useApp();
 
-  const handleSelectAccount = (accountId: string) => {
-    const account = accounts.find((a) => a.id === accountId);
-    if (account) {
-      setCurrentAccount(account);
-    }
-  };
-
   return (
     <TradingAccounts
       accounts={accounts}
       currentAccountId={currentAccount?.id || null}
-      onSelectAccount={handleSelectAccount}
+      isAllAccounts={selectedAccountId === 'all'}
+      onSelectAccount={(accountId) => setSelectedAccountId(accountId)}
       onAddAccount={openAddAccount}
       onEditAccount={openEditAccount}
       onDeleteAccount={handleDeleteAccount}
@@ -830,6 +1252,7 @@ function TradeHistoryPage() {
     accounts,
     strategies,
     availableSymbols,
+    selectedAccountId,
     currentAccount,
     filters,
     setFilters,
@@ -852,7 +1275,7 @@ function TradeHistoryPage() {
       accounts={accounts}
       strategies={strategies}
       availableSymbols={availableSymbols}
-      currentAccountId={currentAccount?.id || null}
+      currentAccountId={selectedAccountId === 'all' ? 'all' : currentAccount?.id || null}
       filters={filters}
       onFiltersChange={setFilters}
       onTradeClick={openTradeDetails}
@@ -878,7 +1301,13 @@ function AnalyticsPage() {
     dailyPnL,
     winLossDistribution,
     currentAccount,
+    accounts,
   } = useApp();
+
+  const analyticsAccount = currentAccount || {
+    balance: accounts.reduce((sum, a) => sum + a.balance, 0),
+    currency: accounts[0]?.currency || 'USD',
+  };
 
   return (
     <Analytics
@@ -887,7 +1316,7 @@ function AnalyticsPage() {
       equityCurve={equityCurve}
       dailyPnL={dailyPnL}
       winLossDistribution={winLossDistribution}
-      currentAccount={currentAccount}
+      currentAccount={analyticsAccount}
     />
   );
 }
@@ -952,6 +1381,7 @@ function TradeDetailsModal() {
     accounts,
     strategies,
     tags,
+    signedUrlMap,
   } = useApp();
 
   if (!selectedTrade) return null;
@@ -964,6 +1394,7 @@ function TradeDetailsModal() {
       account={account}
       strategies={strategies}
       tags={tags}
+      signedUrlMap={signedUrlMap}
       onClose={closeTradeDetails}
       onEdit={openEditTrade}
       onDelete={handleDeleteTrade}
@@ -983,9 +1414,14 @@ function TradeFormModal() {
     strategies,
     tags,
     availableSymbols,
+    signedUrlMap,
+    isSyncing,
   } = useApp();
 
   if (!showTradeForm) return null;
+
+  const rawScreenshot = editingTrade?.screenshotUrls?.[0] || null;
+  const previewScreenshot = rawScreenshot ? signedUrlMap[rawScreenshot] || rawScreenshot : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -993,10 +1429,12 @@ function TradeFormModal() {
         <AddEditTradeForm
           key={editingTrade?.id || 'new-trade'}
           initialData={editingTrade || undefined}
-          defaultAccountId={currentAccount?.id}
-          initialScreenshot={editingTrade?.screenshotUrls?.[0] || null}
+          defaultAccountId={currentAccount?.id || accounts[0]?.id}
+          initialScreenshot={rawScreenshot}
+          initialScreenshotPreview={previewScreenshot}
           onSubmit={handleTradeSubmit}
           onCancel={closeTradeForm}
+          isLoading={isSyncing}
           accounts={accounts}
           strategies={strategies}
           availableTags={tags}
@@ -1008,7 +1446,8 @@ function TradeFormModal() {
 }
 
 function AccountFormModal() {
-  const { showAccountForm, closeAccountForm, editingAccount, handleAccountSubmit } = useApp();
+  const { showAccountForm, closeAccountForm, editingAccount, handleAccountSubmit, isSyncing } =
+    useApp();
   if (!showAccountForm) return null;
 
   const isEditing = !!editingAccount;
@@ -1109,7 +1548,9 @@ function AccountFormModal() {
             <Button type="button" variant="outline" onClick={closeAccountForm}>
               Cancel
             </Button>
-            <Button type="submit">{isEditing ? 'Update Account' : 'Create Account'}</Button>
+            <Button type="submit" loading={isSyncing}>
+              {isEditing ? 'Update Account' : 'Create Account'}
+            </Button>
           </div>
         </form>
       </div>
@@ -1118,7 +1559,8 @@ function AccountFormModal() {
 }
 
 function StrategyFormModal() {
-  const { showStrategyForm, closeStrategyForm, editingStrategy, handleStrategySubmit } = useApp();
+  const { showStrategyForm, closeStrategyForm, editingStrategy, handleStrategySubmit, isSyncing } =
+    useApp();
 
   if (!showStrategyForm) return null;
 
@@ -1189,7 +1631,9 @@ function StrategyFormModal() {
             <Button type="button" variant="outline" onClick={closeStrategyForm}>
               Cancel
             </Button>
-            <Button type="submit">{isEditing ? 'Update Strategy' : 'Create Strategy'}</Button>
+            <Button type="submit" loading={isSyncing}>
+              {isEditing ? 'Update Strategy' : 'Create Strategy'}
+            </Button>
           </div>
         </form>
       </div>
@@ -1198,7 +1642,7 @@ function StrategyFormModal() {
 }
 
 function TagFormModal() {
-  const { showTagForm, closeTagForm, editingTag, handleTagSubmit } = useApp();
+  const { showTagForm, closeTagForm, editingTag, handleTagSubmit, isSyncing } = useApp();
   if (!showTagForm) return null;
 
   const isEditing = !!editingTag;
@@ -1250,7 +1694,9 @@ function TagFormModal() {
             <Button type="button" variant="outline" onClick={closeTagForm}>
               Cancel
             </Button>
-            <Button type="submit">{isEditing ? 'Update Tag' : 'Create Tag'}</Button>
+            <Button type="submit" loading={isSyncing}>
+              {isEditing ? 'Update Tag' : 'Create Tag'}
+            </Button>
           </div>
         </form>
       </div>
@@ -1259,9 +1705,46 @@ function TagFormModal() {
 }
 
 export function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthLoading(false);
+      return;
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session ?? null);
+      setAuthLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession ?? null);
+      setAuthLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-bg-primary flex items-center justify-center text-text-secondary gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-accent-primary" />
+        <span>Checking session...</span>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !session) {
+    return <AuthPage />;
+  }
+
   return (
     <BrowserRouter>
-      <AppProvider>
+      <AppProvider key={session?.user?.id || 'local'} session={session}>
         <AppRoutes />
         <TradeDetailsModal />
         <TradeFormModal />

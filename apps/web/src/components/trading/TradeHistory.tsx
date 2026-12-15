@@ -70,7 +70,11 @@ export function TradeHistory({
   isLoading,
 }: TradeHistoryProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentAccount = accounts.find((a) => a.id === currentAccountId);
+  const currentAccount =
+    currentAccountId && currentAccountId !== 'all'
+      ? accounts.find((a) => a.id === currentAccountId)
+      : null;
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
   const strategyMap = new Map(strategies.map((s) => [s.id, s]));
 
   const symbolOptions: SelectOption[] = [
@@ -260,6 +264,9 @@ export function TradeHistory({
                           }}
                           currency={currentAccount?.currency || trade.profitCurrency || 'USD'}
                           strategy={trade.strategyId ? strategyMap.get(trade.strategyId) : undefined}
+                          accountName={
+                            !currentAccount ? accountMap.get(trade.accountId)?.name : undefined
+                          }
                         />
                       ))
                     )}

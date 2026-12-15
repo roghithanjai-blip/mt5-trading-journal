@@ -10,9 +10,17 @@ interface TradeRowProps {
   onViewDetails: (e: React.MouseEvent) => void;
   currency: string;
   strategy?: Strategy;
+  accountName?: string;
 }
 
-export function TradeRow({ trade, onClick, onViewDetails, currency, strategy }: TradeRowProps) {
+export function TradeRow({
+  trade,
+  onClick,
+  onViewDetails,
+  currency,
+  strategy,
+  accountName,
+}: TradeRowProps) {
   const directionIcon = trade.direction === 'long' ? '▲' : '▼';
   const directionClass = trade.direction === 'long' ? 'text-accent-primary' : 'text-accent-danger';
   const priceDecimals = trade.symbol.includes('JPY')
@@ -81,6 +89,11 @@ export function TradeRow({ trade, onClick, onViewDetails, currency, strategy }: 
       </td>
       <td className="px-4 py-3">
         <div className="flex items-center gap-1 flex-wrap">
+          {accountName && (
+            <Badge variant="info" size="sm">
+              {accountName}
+            </Badge>
+          )}
           {strategy && (
             <Badge
               variant="outline"

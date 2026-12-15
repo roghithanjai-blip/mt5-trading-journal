@@ -37,6 +37,7 @@ interface DashboardProps {
   recentTrades: Trade[];
   totalFilteredTrades: number;
   currentAccount: Account | null;
+  accounts?: Account[];
   strategies?: Strategy[];
   isDemoData?: boolean;
   onTradeClick: (trade: Trade) => void;
@@ -54,6 +55,7 @@ export function Dashboard({
   recentTrades,
   totalFilteredTrades,
   currentAccount,
+  accounts = [],
   strategies = [],
   isDemoData = false,
   onTradeClick,
@@ -65,6 +67,7 @@ export function Dashboard({
   const [visibleCount, setVisibleCount] = useState(10);
   const currency = currentAccount?.currency || 'USD';
   const strategyMap = new Map(strategies.map((s) => [s.id, s]));
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
 
   const metricCards = [
     {
@@ -134,8 +137,8 @@ export function Dashboard({
           <p className="text-text-secondary mt-1">
             {currentAccount
               ? `${currentAccount.name} (${currentAccount.broker} • ${currency})`
-              : 'All Accounts'}{' '}
-            • {totalFilteredTrades} trade{totalFilteredTrades !== 1 ? 's' : ''} in selected range
+              : `All Accounts (${accounts.length})`}
+            {' '}• {totalFilteredTrades} trade{totalFilteredTrades !== 1 ? 's' : ''} in selected range
           </p>
         </div>
         {onAddTrade && (
@@ -214,8 +217,9 @@ export function Dashboard({
                     e.stopPropagation();
                     onTradeClick(trade);
                   }}
-                  currency={currency}
+                  currency={currentAccount?.currency || trade.profitCurrency || 'USD'}
                   strategy={trade.strategyId ? strategyMap.get(trade.strategyId) : undefined}
+                  accountName={!currentAccount ? accountMap.get(trade.accountId)?.name : undefined}
                 />
               )}
             />

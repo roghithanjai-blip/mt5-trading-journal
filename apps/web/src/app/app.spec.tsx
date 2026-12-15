@@ -62,4 +62,11 @@ describe('App MVP flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     expect(screen.getByRole('heading', { name: /settings/i })).toBeTruthy();
   });
+
+  it('supports switching to All Accounts combined view', () => {
+    render(<App />);
+    const accountSelect = screen.getByLabelText(/select trading account/i);
+    fireEvent.change(accountSelect, { target: { value: 'all' } });
+    expect(screen.getAllByText(/All Accounts \(3\)/i).length).toBeGreaterThan(1);
+  });
 });

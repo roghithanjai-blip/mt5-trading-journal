@@ -23,6 +23,7 @@ interface TradeDetailsProps {
   account: Account | null;
   strategies?: Strategy[];
   tags?: TagType[];
+  signedUrlMap?: Record<string, string>;
   onClose: () => void;
   onEdit: (trade: Trade) => void;
   onDelete: (trade: Trade) => void;
@@ -34,6 +35,7 @@ export function TradeDetails({
   account,
   strategies = [],
   tags = [],
+  signedUrlMap = {},
   onClose,
   onEdit,
   onDelete,
@@ -360,8 +362,9 @@ export function TradeDetails({
                         Screenshots
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {trade.screenshotUrls.map((url, index) =>
-                          brokenImages[url] ? (
+                        {trade.screenshotUrls.map((rawUrl, index) => {
+                          const url = signedUrlMap[rawUrl] || rawUrl;
+                          return brokenImages[url] ? (
                             <div
                               key={index}
                               className="h-36 bg-bg-tertiary rounded-lg border border-border-secondary flex flex-col items-center justify-center text-text-muted text-xs gap-1"
@@ -388,8 +391,8 @@ export function TradeDetails({
                                 Click to zoom
                               </span>
                             </button>
-                          )
-                        )}
+                          );
+                        })}
                       </div>
                     </div>
                   )}

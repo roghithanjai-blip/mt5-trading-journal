@@ -78,6 +78,7 @@ interface AddEditTradeFormProps {
   availableTags: { id: string; name: string; color: string }[];
   availableSymbols: string[];
   initialScreenshot?: string | null;
+  initialScreenshotPreview?: string | null;
 }
 
 function toLocalDateTimeInput(date?: Date | string | null): string {
@@ -100,9 +101,11 @@ export function AddEditTradeForm({
   availableTags,
   availableSymbols,
   initialScreenshot,
+  initialScreenshotPreview,
 }: AddEditTradeFormProps) {
   const isEditing = !!initialData?.id;
   const resolvedInitialScreenshot = initialScreenshot ?? initialData?.screenshotUrls?.[0] ?? null;
+  const resolvedPreviewScreenshot = initialScreenshotPreview ?? resolvedInitialScreenshot;
   const [screenshotRemoved, setScreenshotRemoved] = useState(false);
 
   const form = useForm<z.infer<typeof tradeSchema>>({
@@ -497,7 +500,7 @@ export function AddEditTradeForm({
           </div>
 
           <TradeScreenshot
-            initialScreenshot={screenshotRemoved ? null : resolvedInitialScreenshot}
+            initialScreenshot={screenshotRemoved ? null : resolvedPreviewScreenshot}
             onScreenshotChange={(file) => {
               if (file === null) {
                 setScreenshotRemoved(true);

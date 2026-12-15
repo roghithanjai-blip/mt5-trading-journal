@@ -12,12 +12,14 @@ interface MainLayoutProps {
   strategies?: Strategy[];
   availableSymbols?: string[];
   currentAccount: Account | null;
+  selectedAccountId?: string | null;
   onAccountChange: (accountId: string) => void;
   dateRange: DateRange;
   onDateRangeChange: (range: DateRange) => void;
   filters: TradeFilters;
   onFiltersChange: (filters: TradeFilters) => void;
   onAddTrade?: () => void;
+  onSignOut?: () => void;
   userName?: string;
   userEmail?: string;
 }
@@ -30,12 +32,14 @@ function MainLayoutInner({
   strategies,
   availableSymbols,
   currentAccount,
+  selectedAccountId,
   onAccountChange,
   dateRange,
   onDateRangeChange,
   filters,
   onFiltersChange,
   onAddTrade,
+  onSignOut,
   userName,
   userEmail,
 }: MainLayoutProps) {
@@ -56,6 +60,7 @@ function MainLayoutInner({
           strategies={strategies}
           availableSymbols={availableSymbols}
           currentAccount={currentAccount}
+          selectedAccountId={selectedAccountId}
           onAccountChange={onAccountChange}
           dateRange={dateRange}
           onDateRangeChange={onDateRangeChange}
@@ -63,6 +68,7 @@ function MainLayoutInner({
           onFiltersChange={onFiltersChange}
           onAddTrade={onAddTrade}
           onNavigate={onNavigate}
+          onSignOut={onSignOut}
           onOpenMobileMenu={openMobile}
           userName={userName}
           userEmail={userEmail}

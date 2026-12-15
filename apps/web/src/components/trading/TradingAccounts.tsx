@@ -8,6 +8,7 @@ import { Plus, Settings, DollarSign, Shield, Activity, Trash2 } from 'lucide-rea
 interface TradingAccountsProps {
   accounts: Account[];
   currentAccountId: string | null;
+  isAllAccounts?: boolean;
   onSelectAccount: (accountId: string) => void;
   onAddAccount: () => void;
   onEditAccount: (account: Account) => void;
@@ -17,6 +18,7 @@ interface TradingAccountsProps {
 export function TradingAccounts({
   accounts,
   currentAccountId,
+  isAllAccounts = false,
   onSelectAccount,
   onAddAccount,
   onEditAccount,
@@ -28,12 +30,24 @@ export function TradingAccounts({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary">Trading Accounts</h1>
-          <p className="text-text-secondary mt-1">Manage your MT5 &amp; trading accounts</p>
+          <p className="text-text-secondary mt-1">
+            Run multiple MT5 &amp; broker accounts simultaneously or focus on one
+          </p>
         </div>
-        <Button onClick={onAddAccount}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Account
-        </Button>
+        <div className="flex items-center gap-2">
+          {accounts.length > 1 && (
+            <Button
+              variant={isAllAccounts ? 'primary' : 'outline'}
+              onClick={() => onSelectAccount('all')}
+            >
+              {isAllAccounts ? 'Viewing All Accounts' : `View All (${accounts.length})`}
+            </Button>
+          )}
+          <Button onClick={onAddAccount}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Account
+          </Button>
+        </div>
       </div>
 
       {/* Accounts Grid */}
