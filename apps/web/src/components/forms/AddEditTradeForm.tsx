@@ -237,20 +237,25 @@ export function AddEditTradeForm({
   ];
 
   return (
-    <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6">
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>{isEditing ? 'Edit Trade' : 'Log New Trade'}</CardTitle>
+    <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+      <Card padding="none" className="border-0">
+        <CardHeader className="flex flex-row items-center justify-between px-6 py-4 border-b border-border-primary mb-0">
+          <div>
+            <CardTitle className="text-base">{isEditing ? 'Edit Trade' : 'Log New Trade'}</CardTitle>
+            <p className="text-xs text-text-secondary mt-0.5">
+              Record execution parameters, strategy context, and chart proof
+            </p>
+          </div>
           <button
             type="button"
             onClick={onCancel}
-            className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-tertiary"
+            className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors cursor-pointer"
             aria-label="Close trade form"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="p-6 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="accountId">Trading Account *</Label>
@@ -493,8 +498,8 @@ export function AddEditTradeForm({
             <textarea
               id="notes"
               {...form.register('notes')}
-              className="w-full px-3 py-2 bg-bg-secondary border border-border-secondary text-text-primary placeholder-text-muted rounded-md focus:outline-none focus:ring-2 focus:ring-accent-primary/50 focus:border-accent-primary min-h-[100px] resize-y"
-              rows={4}
+              className="w-full px-3 py-2 bg-bg-secondary border border-border-secondary text-sm text-text-primary placeholder-text-muted rounded-lg focus:outline-none focus:border-text-primary min-h-[88px] resize-y"
+              rows={3}
               placeholder="Setup rationale, execution quality, emotions, lessons learned..."
             />
           </div>
@@ -512,8 +517,8 @@ export function AddEditTradeForm({
             }}
           />
         </CardContent>
-        <CardFooter className="flex justify-end gap-3 border-t border-border-primary">
-          <Button type="button" variant="outline" onClick={onCancel}>
+        <CardFooter className="px-6 py-4 flex justify-end gap-2.5 border-t border-border-primary bg-bg-secondary mt-0">
+          <Button type="button" variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
           <Button type="submit" loading={isLoading}>

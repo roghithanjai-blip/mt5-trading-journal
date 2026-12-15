@@ -1,9 +1,8 @@
 import { Account } from '@/types';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/Card';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { formatCurrency, formatNumber, cn } from '@/lib/utils';
-import { Plus, Settings, DollarSign, Shield, Activity, Trash2 } from 'lucide-react';
+import { Plus, Edit, Trash2 } from 'lucide-react';
 
 interface TradingAccountsProps {
   accounts: Account[];
@@ -24,192 +23,231 @@ export function TradingAccounts({
   onEditAccount,
   onDeleteAccount,
 }: TradingAccountsProps) {
+  const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
+  const totalEquity = accounts.reduce((sum, a) => sum + a.equity, 0);
+  const totalFloating = totalEquity - totalBalance;
+  const activeCount = accounts.filter((a) => a.isActive).length;
+  const summaryCurrency = accounts[0]?.currency || 'USD';
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-text-primary">Trading Accounts</h1>
-          <p className="text-text-secondary mt-1">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-text-primary">
+            Trading Accounts
+          </h1>
+          <p className="text-xs sm:text-sm text-text-secondary mt-1">
             Run multiple MT5 &amp; broker accounts simultaneously or focus on one
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {accounts.length > 1 && (
             <Button
               variant={isAllAccounts ? 'primary' : 'outline'}
+              size="sm"
               onClick={() => onSelectAccount('all')}
             >
               {isAllAccounts ? 'Viewing All Accounts' : `View All (${accounts.length})`}
             </Button>
           )}
-          <Button onClick={onAddAccount}>
-            <Plus className="h-4 w-4 mr-2" />
+          <Button size="sm" onClick={onAddAccount}>
+            <Plus className="h-3.5 w-3.5" />
             Add Account
           </Button>
         </div>
       </div>
 
-      {/* Accounts Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {accounts.map((account) => {
-          const isActive = currentAccountId === account.id;
-          const marginLevel =
-            account.marginUsed > 0 ? (account.equity / account.marginUsed) * 100 : 0;
-
-          return (
-            <Card
-              key={account.id}
-              variant={isActive ? 'elevated' : 'default'}
+      {/* Summary Banner */}
+      {accounts.length > 0 && (
+        <Card padding="sm" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <p className="text-[11px] font-medium text-text-secondary uppercase tracking-wider">
+              Total Balance
+            </p>
+            <p className="text-lg font-semibold font-mono tabular-nums text-text-primary mt-1">
+              {formatCurrency(totalBalance, summaryCurrency)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-text-secondary uppercase tracking-wider">
+              Total Equity
+            </p>
+            <p className="text-lg font-semibold font-mono tabular-nums text-text-primary mt-1">
+              {formatCurrency(totalEquity, summaryCurrency)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-text-secondary uppercase tracking-wider">
+              Floating P&amp;L
+            </p>
+            <p
               className={cn(
-                'relative overflow-hidden',
-                isActive && 'ring-2 ring-accent-primary/50'
+                'text-lg font-semibold font-mono tabular-nums mt-1',
+                totalFloating >= 0 ? 'text-accent-primary' : 'text-accent-danger'
               )}
             >
-              {isActive && <div className="absolute top-0 left-0 right-0 h-px bg-accent-primary" />}
+              {totalFloating >= 0 ? '+' : ''}
+              {formatCurrency(totalFloating, summaryCurrency)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-text-secondary uppercase tracking-wider">
+              Active Workspaces
+            </p>
+            <p className="text-lg font-semibold font-mono tabular-nums text-text-primary mt-1">
+              {activeCount} / {accounts.length}
+            </p>
+          </div>
+        </Card>
+      )}
 
-              <CardHeader className="flex flex-row items-start justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2 flex-wrap">
-                    {account.name}
-                    {isActive && (
-                      <Badge variant="success" size="sm" dot>
-                        Active
-                      </Badge>
+      {/* Accounts Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {accounts.map((account) => {
+          const isSelected = currentAccountId === account.id;
+          const marginLevel =
+            account.marginUsed > 0 ? (account.equity / account.marginUsed) * 100 : 0;
+          const floating = account.equity - account.balance;
+
+          return (
+            <article
+              key={account.id}
+              className={cn(
+                'bg-bg-card border rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors duration-150',
+                isSelected ? 'border-text-primary' : 'border-border-primary'
+              )}
+            >
+              {/* Card Header */}
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-border-primary">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-[15px] font-semibold text-text-primary truncate">
+                      {account.name}
+                    </h2>
+                    {isSelected && (
+                      <span className="px-2 py-0.5 rounded bg-cta-primary text-cta-text text-[11px] font-medium">
+                        Selected
+                      </span>
                     )}
-                    {!account.isActive && (
-                      <Badge variant="outline" size="sm">
-                        Inactive
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <p className="text-sm text-text-secondary mt-1">
+                  </div>
+                  <p className="text-xs text-text-secondary mt-0.5">
                     {account.broker} • {account.currency}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onEditAccount(account)}
-                    aria-label={`Edit ${account.name}`}
-                  >
-                    <Settings className="h-4 w-4" />
-                  </Button>
-                  {onDeleteAccount && accounts.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onDeleteAccount(account)}
-                      aria-label={`Delete ${account.name}`}
-                      className="text-accent-danger hover:text-accent-danger/80"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-lg bg-bg-secondary border border-border-primary text-[11px] font-medium shrink-0',
+                    account.isActive ? 'text-accent-primary' : 'text-text-secondary'
                   )}
-                </div>
-              </CardHeader>
+                >
+                  {account.isActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
 
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                    <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                      Balance
-                    </p>
-                    <p className="text-xl font-bold font-mono text-text-primary mt-1">
+              {/* Key Metrics */}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-3 pb-2.5 border-b border-border-primary">
+                  <div>
+                    <span className="text-[11px] font-medium text-text-secondary">Balance</span>
+                    <p className="font-mono tabular-nums text-base font-semibold text-text-primary mt-0.5">
                       {formatCurrency(account.balance, account.currency)}
                     </p>
                   </div>
-                  <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                    <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                      Equity
-                    </p>
-                    <p className="text-xl font-bold font-mono text-text-primary mt-1">
+                  <div className="text-right">
+                    <span className="text-[11px] font-medium text-text-secondary">Equity</span>
+                    <p className="font-mono tabular-nums text-base font-semibold text-text-primary mt-0.5">
                       {formatCurrency(account.equity, account.currency)}
                     </p>
                   </div>
-                  <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                    <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                      Floating P&amp;L
-                    </p>
-                    <p
-                      className={cn(
-                        'text-lg font-bold font-mono mt-1',
-                        account.equity >= account.balance
-                          ? 'text-accent-primary'
-                          : 'text-accent-danger'
-                      )}
-                    >
-                      {account.equity >= account.balance ? '+' : ''}
-                      {formatCurrency(account.equity - account.balance, account.currency)}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                    <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                      Margin Level
-                    </p>
-                    <p className="text-xl font-bold font-mono text-text-primary mt-1">
-                      {marginLevel > 0 ? `${formatNumber(marginLevel)}%` : 'N/A'}
-                    </p>
-                  </div>
                 </div>
 
-                <div className="pt-2 border-t border-border-primary">
-                  <div className="grid grid-cols-3 gap-3 text-center">
-                    <div className="p-2.5 bg-bg-secondary/50 rounded-lg">
-                      <DollarSign className="h-4 w-4 mx-auto text-text-secondary mb-1" />
-                      <p className="text-xs text-text-secondary">Free Margin</p>
-                      <p className="font-mono text-xs text-text-primary mt-0.5">
-                        {formatCurrency(account.marginFree, account.currency)}
-                      </p>
-                    </div>
-                    <div className="p-2.5 bg-bg-secondary/50 rounded-lg">
-                      <Shield className="h-4 w-4 mx-auto text-text-secondary mb-1" />
-                      <p className="text-xs text-text-secondary">Used Margin</p>
-                      <p className="font-mono text-xs text-text-primary mt-0.5">
-                        {formatCurrency(account.marginUsed, account.currency)}
-                      </p>
-                    </div>
-                    <div className="p-2.5 bg-bg-secondary/50 rounded-lg">
-                      <Activity className="h-4 w-4 mx-auto text-text-secondary mb-1" />
-                      <p className="text-xs text-text-secondary">Leverage</p>
-                      <p className="font-mono text-xs text-text-primary mt-0.5">
-                        1:{account.leverage}
-                      </p>
-                    </div>
-                  </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-secondary">Floating P&amp;L</span>
+                  <span
+                    className={cn(
+                      'font-mono tabular-nums font-medium',
+                      floating >= 0 ? 'text-accent-primary' : 'text-accent-danger'
+                    )}
+                  >
+                    {floating >= 0 ? '+' : ''}
+                    {formatCurrency(floating, account.currency)}
+                  </span>
                 </div>
-              </CardContent>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-secondary">Margin Level</span>
+                  <span className="font-mono tabular-nums text-text-primary">
+                    {marginLevel > 0 ? `${formatNumber(marginLevel)}%` : '—'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-secondary">Free Margin</span>
+                  <span className="font-mono tabular-nums text-text-primary">
+                    {formatCurrency(account.marginFree, account.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-secondary">Used Margin</span>
+                  <span className="font-mono tabular-nums text-text-primary">
+                    {formatCurrency(account.marginUsed, account.currency)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-text-secondary">Leverage</span>
+                  <span className="font-mono tabular-nums text-text-primary">
+                    1:{account.leverage}
+                  </span>
+                </div>
+              </div>
 
-              <CardFooter className="flex flex-col sm:flex-row gap-2 border-t border-border-primary">
+              {/* Footer Action Row */}
+              <div className="flex items-center gap-2 pt-3 border-t border-border-primary">
                 <Button
-                  variant={isActive ? 'primary' : 'outline'}
+                  variant={isSelected ? 'primary' : 'secondary'}
+                  size="sm"
                   className="flex-1"
                   onClick={() => onSelectAccount(account.id)}
-                  disabled={isActive}
+                  disabled={isSelected}
                 >
-                  {isActive ? 'Selected' : 'Select Account'}
+                  {isSelected ? 'Selected' : 'Select Account'}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => onEditAccount(account)}>
-                  Edit
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onEditAccount(account)}
+                  aria-label={`Edit ${account.name}`}
+                >
+                  <Edit className="h-3.5 w-3.5 sm:hidden" />
+                  <span>Edit</span>
                 </Button>
-              </CardFooter>
-            </Card>
+                {onDeleteAccount && accounts.length > 1 && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => onDeleteAccount(account)}
+                    aria-label={`Delete ${account.name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 sm:hidden" />
+                    <span>Delete</span>
+                  </Button>
+                )}
+              </div>
+            </article>
           );
         })}
       </div>
 
       {accounts.length === 0 && (
         <Card variant="outlined" className="text-center py-12">
-          <div className="mx-auto mb-4 p-3 bg-bg-tertiary rounded-full w-16 h-16 flex items-center justify-center">
-            <Plus className="h-8 w-8 text-text-muted" />
+          <div className="mx-auto mb-4 p-3 bg-bg-secondary border border-border-primary rounded-full w-14 h-14 flex items-center justify-center">
+            <Plus className="h-6 w-6 text-text-muted" />
           </div>
-          <h3 className="text-lg font-medium text-text-primary mb-2">No Trading Accounts</h3>
-          <p className="text-text-secondary mb-6">
+          <h3 className="text-base font-medium text-text-primary mb-1">No Trading Accounts</h3>
+          <p className="text-xs text-text-secondary mb-5">
             Add your first trading account to start journaling
           </p>
-          <Button onClick={onAddAccount} size="lg">
-            <Plus className="h-4 w-4 mr-2" />
+          <Button onClick={onAddAccount}>
+            <Plus className="h-4 w-4" />
             Add Your First Account
           </Button>
         </Card>

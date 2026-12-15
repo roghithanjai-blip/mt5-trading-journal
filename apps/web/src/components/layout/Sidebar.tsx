@@ -1,9 +1,10 @@
 import { useState, createContext, useContext, ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { cn, formatJournalBrandTitle } from '@/lib/utils';
 import {
+  CandlestickChart,
   LayoutDashboard,
   Wallet,
-  List,
+  History,
   BarChart3,
   Target,
   Settings,
@@ -55,7 +56,7 @@ export function SidebarProvider({ children, defaultCollapsed = false }: SidebarP
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
   { label: 'Accounts', href: '/accounts', icon: Wallet },
-  { label: 'Trade History', href: '/trades', icon: List },
+  { label: 'Trade History', href: '/trades', icon: History },
   { label: 'Analytics', href: '/analytics', icon: BarChart3 },
   { label: 'Strategies', href: '/strategies', icon: Target },
   { label: 'Settings', href: '/settings', icon: Settings },
@@ -64,10 +65,20 @@ const NAV_ITEMS = [
 interface SidebarProps {
   currentPath: string;
   onNavigate: (path: string) => void;
+  userName?: string;
+  userEmail?: string;
+  isSyncing?: boolean;
 }
 
-export function Sidebar({ currentPath, onNavigate }: SidebarProps) {
+export function Sidebar({
+  currentPath,
+  onNavigate,
+  userName,
+  userEmail,
+  isSyncing = false,
+}: SidebarProps) {
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile } = useSidebar();
+  const brandTitle = formatJournalBrandTitle(userName, userEmail);
 
   const handleNavClick = (href: string) => {
     onNavigate(href);
@@ -78,7 +89,7 @@ export function Sidebar({ currentPath, onNavigate }: SidebarProps) {
     <>
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          className="fixed inset-0 z-30 bg-black/70 md:hidden"
           onClick={closeMobile}
           aria-hidden="true"
         />
@@ -86,96 +97,123 @@ export function Sidebar({ currentPath, onNavigate }: SidebarProps) {
 
       <aside
         className={cn(
-          'fixed left-0 top-0 z-40 h-screen bg-bg-card border-r border-border-primary transition-all duration-300',
+          'fixed left-0 top-0 z-40 h-screen bg-bg-card border-r border-border-primary transition-all duration-200',
           isCollapsed ? 'md:w-16' : 'md:w-64',
           'w-64',
           isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         )}
         aria-label="Main navigation"
       >
-        <div className="flex h-full flex-col">
-          <div
-            className={cn(
-              'flex h-16 items-center justify-between px-4 border-b border-border-primary',
-              isCollapsed && 'md:justify-center'
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-primary">
-                <LayoutDashboard className="h-5 w-5 text-bg-primary" />
-              </div>
-              {(!isCollapsed || isMobileOpen) && (
-                <span className={cn('font-semibold text-text-primary', isCollapsed && 'md:hidden')}>
-                  MT5 Journal
-                </span>
+        <div className="flex h-full flex-col justify-between px-3 py-4">
+          <div className="flex flex-col gap-6 min-h-0 flex-1">
+            {/* Brand Header */}
+            <div
+              className={cn(
+                'flex items-center justify-between px-2 py-1',
+                isCollapsed && 'md:justify-center md:px-0'
               )}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-bg-secondary border border-border-secondary flex items-center justify-center shrink-0">
+                  <CandlestickChart className="h-4 w-4 text-text-primary" />
+                </div>
+                {(!isCollapsed || isMobileOpen) && (
+                  <div className={cn('flex flex-col min-w-0', isCollapsed && 'md:hidden')}>
+                    <span className="text-[15px] font-semibold text-text-primary leading-tight tracking-tight truncate">
+                      {brandTitle}
+                    </span>
+                    <span className="text-[11px] font-medium text-text-secondary">
+                      Institutional
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={closeMobile}
+                className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-secondary md:hidden"
+                aria-label="Close navigation menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
+
+            {/* Navigation Links */}
+            <nav
+              className="flex-1 flex flex-col gap-1 overflow-y-auto"
+              role="navigation"
+              aria-label="Main"
+            >
+              {NAV_ITEMS.map((item) => {
+                const isActive =
+                  currentPath === item.href ||
+                  (item.href !== '/' && currentPath.startsWith(item.href));
+                const Icon = item.icon;
+
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => handleNavClick(item.href)}
+                    className={cn(
+                      'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer',
+                      'focus-visible:outline-none focus-visible:border-text-primary',
+                      isActive
+                        ? 'bg-bg-tertiary text-text-primary font-semibold border border-border-secondary'
+                        : 'text-text-secondary hover:bg-bg-secondary hover:text-text-primary border border-transparent',
+                      isCollapsed && 'md:justify-center md:px-0'
+                    )}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={isCollapsed ? item.label : undefined}
+                  >
+                    <Icon className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+                    <span className={cn('truncate', isCollapsed && 'md:hidden')}>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Bottom Sync Status + Collapse */}
+          <div className="pt-3 border-t border-border-primary space-y-2">
+            {!isCollapsed && (
+              <div className="hidden md:flex items-center justify-between px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={cn(
+                      'w-2 h-2 rounded-full shrink-0',
+                      isSyncing ? 'bg-accent-warning animate-pulse' : 'bg-accent-primary'
+                    )}
+                  />
+                  <span className="text-xs font-medium text-text-primary truncate">
+                    {isSyncing ? 'Syncing Ledger' : 'MT5 Journal Live'}
+                  </span>
+                </div>
+                <span className="font-mono tabular-nums text-[11px] text-text-secondary">
+                  {isSyncing ? '...' : 'Ready'}
+                </span>
+              </div>
+            )}
 
             <button
               type="button"
-              onClick={closeMobile}
-              className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary md:hidden"
-              aria-label="Close navigation menu"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation" aria-label="Main">
-            {NAV_ITEMS.map((item) => {
-              const isActive =
-                currentPath === item.href ||
-                (item.href !== '/' && currentPath.startsWith(item.href));
-              const Icon = item.icon;
-
-              return (
-                <button
-                  key={item.href}
-                  onClick={() => handleNavClick(item.href)}
-                  className={cn(
-                    'relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50',
-                    isActive
-                      ? 'bg-accent-primary/10 text-accent-primary'
-                      : 'text-text-secondary hover:text-text-primary hover:bg-bg-tertiary',
-                    isCollapsed && 'md:justify-center md:px-0'
-                  )}
-                  aria-current={isActive ? 'page' : undefined}
-                  title={isCollapsed ? item.label : undefined}
-                >
-                  <Icon className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                  <span className={cn(isCollapsed && 'md:hidden')}>{item.label}</span>
-                  {isActive && (
-                    <span
-                      className={cn(
-                        'absolute right-3 h-6 w-px bg-accent-primary',
-                        isCollapsed && 'md:hidden'
-                      )}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className={cn('hidden md:block p-3 border-t border-border-primary', isCollapsed && 'px-0')}>
-            <button
               onClick={toggleCollapse}
               className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50',
+                'hidden md:flex w-full items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary transition-colors duration-150 cursor-pointer',
                 isCollapsed && 'justify-center px-0'
               )}
               aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {isCollapsed ? (
-                <ChevronRight className="h-5 w-5" />
+                <ChevronRight className="h-4 w-4" />
               ) : (
-                <ChevronLeft className="h-5 w-5" />
+                <>
+                  <ChevronLeft className="h-4 w-4" />
+                  <span>Collapse</span>
+                </>
               )}
-              {!isCollapsed && <span className="text-sm font-medium">Collapse</span>}
             </button>
           </div>
         </div>

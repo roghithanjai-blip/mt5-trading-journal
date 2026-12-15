@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import {
   DashboardMetrics,
   EquityPoint,
   DailyPnL,
   WinLossDistribution,
   Trade,
+  Strategy,
 } from '@/types';
 import { MetricCard } from './MetricCard';
 import { EquityCurve } from '@/components/charts/EquityCurve';
@@ -11,25 +13,11 @@ import { DailyPnLChart } from '@/components/charts/DailyPnL';
 import { WinLossDistributionChart } from '@/components/charts/WinLossDistribution';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { formatCurrency, formatNumber, formatPercent, cn } from '@/lib/utils';
-import {
-  calculateExtendedAnalytics,
-  formatDurationMs,
-} from '@/lib/journal-store';
-import {
-  TrendingUp,
-  TrendingDown,
-  Target,
-  Trophy,
-  Clock,
-  DollarSign,
-  BarChart3,
-  ArrowUpRight,
-  ArrowDownRight,
-  Minus,
-} from 'lucide-react';
+import { calculateExtendedAnalytics, formatDurationMs } from '@/lib/journal-store';
 
 interface AnalyticsProps {
   trades: Trade[];
+  strategies?: Strategy[];
   metrics: DashboardMetrics;
   equityCurve: EquityPoint[];
   dailyPnL: DailyPnL[];
@@ -37,63 +25,11 @@ interface AnalyticsProps {
   currentAccount: { balance: number; currency: string } | null;
 }
 
-const detailedMetrics: {
-  label: string;
-  valueKey: keyof ReturnType<typeof calculateExtendedAnalytics>;
-  format: 'currency' | 'percent' | 'number' | 'integer';
-  icon: React.ReactNode;
-}[] = [
-  { label: 'Gross Profit', valueKey: 'grossProfit', format: 'currency', icon: <TrendingUp className="h-5 w-5" /> },
-  { label: 'Gross Loss', valueKey: 'grossLoss', format: 'currency', icon: <TrendingDown className="h-5 w-5" /> },
-  { label: 'Profit Factor', valueKey: 'profitFactor', format: 'number', icon: <BarChart3 className="h-5 w-5" /> },
-  { label: 'Expectancy', valueKey: 'expectancy', format: 'currency', icon: <Target className="h-5 w-5" /> },
-  { label: 'Sharpe Ratio', valueKey: 'sharpeRatio', format: 'number', icon: <ArrowUpRight className="h-5 w-5" /> },
-  { label: 'Sortino Ratio', valueKey: 'sortinoRatio', format: 'number', icon: <ArrowDownRight className="h-5 w-5" /> },
-  { label: 'Max Drawdown', valueKey: 'maxDrawdown', format: 'currency', icon: <Clock className="h-5 w-5" /> },
-  { label: 'Max Drawdown %', valueKey: 'maxDrawdownPct', format: 'percent', icon: <ArrowDownRight className="h-5 w-5" /> },
-  { label: 'Avg Win', valueKey: 'avgWin', format: 'currency', icon: <TrendingUp className="h-5 w-5" /> },
-  { label: 'Avg Loss', valueKey: 'avgLoss', format: 'currency', icon: <TrendingDown className="h-5 w-5" /> },
-  { label: 'Largest Win', valueKey: 'largestWin', format: 'currency', icon: <Trophy className="h-5 w-5" /> },
-  { label: 'Largest Loss', valueKey: 'largestLoss', format: 'currency', icon: <Trophy className="h-5 w-5" /> },
-  { label: 'Avg Trade', valueKey: 'avgTrade', format: 'currency', icon: <DollarSign className="h-5 w-5" /> },
-  { label: 'Max Win Streak', valueKey: 'winStreak', format: 'integer', icon: <TrendingUp className="h-5 w-5" /> },
-  { label: 'Max Loss Streak', valueKey: 'lossStreak', format: 'integer', icon: <TrendingDown className="h-5 w-5" /> },
-  { label: 'Net Fees (Comm - Swap)', valueKey: 'totalFees', format: 'currency', icon: <Minus className="h-5 w-5" /> },
-];
-
-function MetricValue({
-  value,
-  format,
-  currency = 'USD',
-}: {
-  value: number | null;
-  format: 'currency' | 'percent' | 'number' | 'integer';
-  currency?: string;
-}) {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return <span className="text-text-muted font-mono text-lg">—</span>;
-  }
-
-  let formatted: string;
-  switch (format) {
-    case 'currency':
-      formatted = formatCurrency(value, currency);
-      break;
-    case 'percent':
-      formatted = formatPercent(value);
-      break;
-    case 'integer':
-      formatted = formatNumber(value, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-      break;
-    default:
-      formatted = formatNumber(value);
-  }
-
-  return <p className="text-xl font-bold font-mono text-text-primary">{formatted}</p>;
-}
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] as const;
 
 export function Analytics({
   trades,
+  strategies = [],
   metrics,
   equityCurve,
   dailyPnL,
@@ -106,81 +42,371 @@ export function Analytics({
     : 10000;
   const extended = calculateExtendedAnalytics(trades, startingBalance);
 
+  const strategyAttribution = useMemo(() => {
+    const closed = trades.filter((t) => t.status === 'closed' && t.profit !== null);
+    const map = new Map<string, { name: string; trades: number; wins: number; netPnL: number }>();
+
+    for (const s of strategies) {
+      map.set(s.id, { name: s.name, trades: 0, wins: 0, netPnL: 0 });
+    }
+
+    for (const t of closed) {
+      const key = t.strategyId || 'unassigned';
+      const existing = map.get(key) || {
+        name: key === 'unassigned' ? 'Discretionary' : key,
+        trades: 0,
+        wins: 0,
+        netPnL: 0,
+      };
+      existing.trades += 1;
+      if ((t.profit ?? 0) > 0) existing.wins += 1;
+      existing.netPnL += t.profit ?? 0;
+      map.set(key, existing);
+    }
+
+    return Array.from(map.values())
+      .filter((item) => item.trades > 0)
+      .sort((a, b) => b.netPnL - a.netPnL)
+      .slice(0, 6);
+  }, [trades, strategies]);
+
+  const weekdayBars = useMemo(() => {
+    const sums = new Map<string, number>(WEEKDAYS.map((d) => [d, 0]));
+    for (const t of trades) {
+      if (t.status !== 'closed' || t.profit === null) continue;
+      const dayIdx = new Date(t.entryTime).getDay(); // 0=Sun..6=Sat
+      const label = WEEKDAYS[dayIdx - 1];
+      if (label) {
+        sums.set(label, (sums.get(label) || 0) + t.profit);
+      }
+    }
+    const maxAbs = Math.max(1, ...Array.from(sums.values()).map((v) => Math.abs(v)));
+    return WEEKDAYS.map((day) => {
+      const pnl = sums.get(day) || 0;
+      return {
+        day,
+        pnl,
+        widthPct: Math.min(100, Math.round((Math.abs(pnl) / maxAbs) * 100)),
+      };
+    });
+  }, [trades]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-text-primary">Analytics &amp; Path Breakdown</h1>
-        <p className="text-text-secondary mt-1">
-          Computed live from {metrics.totalTrades} closed trade{metrics.totalTrades !== 1 ? 's' : ''}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-text-primary">
+            Analytics &amp; Path Breakdown
+          </h1>
+          <p className="text-xs sm:text-sm text-text-secondary mt-0.5">
+            Computed live from {metrics.totalTrades} closed trade
+            {metrics.totalTrades !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <span className="self-start sm:self-auto px-2.5 py-1 rounded-lg bg-bg-secondary border border-border-primary font-mono tabular-nums text-[11px] text-text-secondary">
+          Max DD {formatPercent(extended.maxDrawdownPct)}
+        </span>
       </div>
 
-      {/* Key Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          label="Net P&L"
-          value={metrics.netPnL}
-          format="pnl"
-          currency={currency}
-          icon={<DollarSign className="h-5 w-5" />}
-        />
+      {/* 4 KPI Summary Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <MetricCard label="Net P&L" value={metrics.netPnL} format="pnl" currency={currency} />
         <MetricCard
           label="Win Rate"
           value={metrics.winRate}
           format="percent"
-          icon={<Target className="h-5 w-5" />}
+          tone="neutral"
         />
         <MetricCard
           label="Closed Trades"
           value={metrics.totalTrades}
           format="integer"
-          icon={<Trophy className="h-5 w-5" />}
+          tone="neutral"
         />
         <MetricCard
           label="Profit Factor"
           value={metrics.profitFactor}
           format="number"
-          icon={<BarChart3 className="h-5 w-5" />}
+          tone="neutral"
         />
       </div>
 
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <EquityCurve data={equityCurve} height={360} currency={currency} showBalance showDrawdown />
-        <DailyPnLChart data={dailyPnL} height={360} currency={currency} />
+      {/* 2x2 Analytical Bento Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Equity Curve */}
+        <EquityCurve
+          data={equityCurve}
+          height={230}
+          currency={currency}
+          showBalance
+          showDrawdown
+        />
+
+        {/* Expectancy & Risk Metrics (6 sub-tiles) */}
+        <Card padding="sm" className="flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-[15px] font-semibold text-text-primary">
+                Expectancy &amp; Profit Factor
+              </h2>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                Risk-adjusted execution efficiency
+              </p>
+            </div>
+            <span className="font-mono tabular-nums text-[11px] text-text-secondary px-2 py-0.5 rounded bg-bg-secondary border border-border-primary">
+              {metrics.totalTrades} Trades
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Expectancy</span>
+              <span
+                className={cn(
+                  'font-mono tabular-nums text-base font-semibold',
+                  extended.expectancy >= 0 ? 'text-accent-primary' : 'text-accent-danger'
+                )}
+              >
+                {extended.expectancy >= 0 ? '+' : ''}
+                {formatCurrency(extended.expectancy, currency)}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Profit Factor</span>
+              <span className="font-mono tabular-nums text-base font-semibold text-text-primary">
+                {extended.profitFactor !== null ? formatNumber(extended.profitFactor) : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Payoff Ratio</span>
+              <span className="font-mono tabular-nums text-base font-semibold text-text-primary">
+                {extended.payoffRatio !== null ? `1:${formatNumber(extended.payoffRatio)}` : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Avg Win</span>
+              <span className="font-mono tabular-nums text-base font-semibold text-accent-primary">
+                {extended.avgWin > 0 ? `+${formatCurrency(extended.avgWin, currency)}` : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Avg Loss</span>
+              <span className="font-mono tabular-nums text-base font-semibold text-accent-danger">
+                {extended.avgLoss > 0 ? `-${formatCurrency(extended.avgLoss, currency)}` : '—'}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-bg-secondary border border-border-primary flex flex-col justify-between gap-1">
+              <span className="text-[11px] text-text-secondary">Recovery Factor</span>
+              <span className="font-mono tabular-nums text-base font-semibold text-text-primary">
+                {extended.recoveryFactor !== null ? formatNumber(extended.recoveryFactor) : '—'}
+              </span>
+            </div>
+          </div>
+        </Card>
+
+        {/* Strategy Breakdown */}
+        <Card padding="sm" className="flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h2 className="text-[15px] font-semibold text-text-primary">Strategy Breakdown</h2>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                Attribution across recorded setups
+              </p>
+            </div>
+            <span className="font-mono tabular-nums text-[11px] text-text-secondary">
+              {strategyAttribution.length} Active
+            </span>
+          </div>
+
+          {strategyAttribution.length === 0 ? (
+            <div className="flex items-center justify-center h-40 text-xs text-text-muted">
+              No strategy executions yet
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border-primary text-[11px] font-medium text-text-secondary">
+                    <th className="py-2 font-medium">Strategy</th>
+                    <th className="py-2 font-medium text-right">Trades</th>
+                    <th className="py-2 font-medium text-right">Win Rate</th>
+                    <th className="py-2 font-medium text-right">Net P&amp;L</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-primary text-xs">
+                  {strategyAttribution.map((item) => {
+                    const wr = item.trades > 0 ? (item.wins / item.trades) * 100 : 0;
+                    return (
+                      <tr
+                        key={item.name}
+                        className="hover:bg-bg-secondary transition-colors duration-150"
+                      >
+                        <td className="py-2.5 font-medium text-text-primary">{item.name}</td>
+                        <td className="py-2.5 text-right font-mono tabular-nums text-text-secondary">
+                          {item.trades}
+                        </td>
+                        <td className="py-2.5 text-right font-mono tabular-nums text-text-primary">
+                          {wr.toFixed(1)}%
+                        </td>
+                        <td
+                          className={cn(
+                            'py-2.5 text-right font-mono tabular-nums font-medium',
+                            item.netPnL >= 0 ? 'text-accent-primary' : 'text-accent-danger'
+                          )}
+                        >
+                          {item.netPnL >= 0 ? '+' : ''}
+                          {formatCurrency(item.netPnL, currency)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {/* Session & Weekday Performance */}
+        <Card padding="sm" className="flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[15px] font-semibold text-text-primary">
+                Session &amp; Weekday Performance
+              </h2>
+              <p className="text-[11px] text-text-secondary mt-0.5">
+                Time-of-day &amp; day-of-week distribution
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-text-secondary">Local</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-text-secondary">Best Entry Hour</p>
+                <p className="font-mono tabular-nums text-xs font-medium text-text-primary truncate">
+                  {extended.bestHour ? extended.bestHour.label : '—'}
+                </p>
+              </div>
+              {extended.bestHour && (
+                <span className="font-mono tabular-nums text-xs font-semibold text-accent-primary shrink-0">
+                  {extended.bestHour.pnl >= 0 ? '+' : ''}
+                  {formatCurrency(extended.bestHour.pnl, currency)}
+                </span>
+              )}
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-text-secondary">Worst Entry Hour</p>
+                <p className="font-mono tabular-nums text-xs font-medium text-text-primary truncate">
+                  {extended.worstHour ? extended.worstHour.label : '—'}
+                </p>
+              </div>
+              {extended.worstHour && (
+                <span className="font-mono tabular-nums text-xs font-semibold text-accent-danger shrink-0">
+                  {extended.worstHour.pnl >= 0 ? '+' : ''}
+                  {formatCurrency(extended.worstHour.pnl, currency)}
+                </span>
+              )}
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-text-secondary">Best Day</p>
+                <p className="text-xs font-medium text-text-primary truncate">
+                  {extended.bestDay ? extended.bestDay.label : '—'}
+                </p>
+              </div>
+              {extended.bestDay && (
+                <span className="font-mono tabular-nums text-xs font-semibold text-accent-primary shrink-0">
+                  {extended.bestDay.pnl >= 0 ? '+' : ''}
+                  {formatCurrency(extended.bestDay.pnl, currency)}
+                </span>
+              )}
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] text-text-secondary">Worst Day</p>
+                <p className="text-xs font-medium text-text-primary truncate">
+                  {extended.worstDay ? extended.worstDay.label : '—'}
+                </p>
+              </div>
+              {extended.worstDay && (
+                <span className="font-mono tabular-nums text-xs font-semibold text-accent-danger shrink-0">
+                  {extended.worstDay.pnl >= 0 ? '+' : ''}
+                  {formatCurrency(extended.worstDay.pnl, currency)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Weekday Bars */}
+          <div className="space-y-1.5 pt-1">
+            {weekdayBars.map((row) => (
+              <div key={row.day} className="flex items-center gap-3">
+                <span className="w-8 font-mono text-[11px] text-text-secondary">{row.day}</span>
+                <div className="flex-1 h-1.5 rounded-sm bg-bg-secondary overflow-hidden">
+                  <div
+                    className={cn(
+                      'h-full rounded-sm',
+                      row.pnl >= 0 ? 'bg-accent-primary' : 'bg-accent-danger'
+                    )}
+                    style={{ width: `${row.widthPct}%` }}
+                  />
+                </div>
+                <span
+                  className={cn(
+                    'w-24 text-right font-mono tabular-nums text-[11px]',
+                    row.pnl > 0
+                      ? 'text-accent-primary'
+                      : row.pnl < 0
+                      ? 'text-accent-danger'
+                      : 'text-text-secondary'
+                  )}
+                >
+                  {row.pnl > 0 ? '+' : ''}
+                  {formatCurrency(row.pnl, currency)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <WinLossDistributionChart data={winLossDistribution} height={340} />
+      {/* Additional Distribution, Daily P&L, Monthly & Symbol Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <DailyPnLChart data={dailyPnL} height={240} currency={currency} />
+        <WinLossDistributionChart data={winLossDistribution} height={240} />
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Monthly Performance</CardTitle>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card padding="sm">
+          <CardHeader className="mb-3">
+            <CardTitle className="text-[15px]">Monthly Performance</CardTitle>
           </CardHeader>
           <CardContent>
             {extended.monthlyPerformance.length === 0 ? (
-              <div className="flex items-center justify-center h-48 text-text-muted">
+              <div className="flex items-center justify-center h-36 text-xs text-text-muted">
                 No closed trades yet
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-border-primary">
                 {extended.monthlyPerformance.map((item) => (
                   <div
                     key={item.sortKey}
-                    className="flex items-center justify-between py-2.5 px-3 bg-bg-secondary/50 rounded-lg"
+                    className="flex items-center justify-between py-2.5 text-xs"
                   >
-                    <span className="font-medium text-text-primary w-28">{item.month}</span>
-                    <div className="flex-1 flex items-center justify-end gap-4 text-sm">
-                      <span className="text-text-secondary w-24 text-right">
+                    <span className="font-medium text-text-primary">{item.month}</span>
+                    <div className="flex items-center gap-4">
+                      <span className="font-mono tabular-nums text-text-secondary">
                         {item.trades} trade{item.trades !== 1 ? 's' : ''}
                       </span>
-                      <span className="text-text-secondary w-20 text-right">
+                      <span className="font-mono tabular-nums text-text-secondary">
                         {formatPercent(item.winRate)}
                       </span>
                       <span
                         className={cn(
-                          'font-mono font-medium w-32 text-right',
+                          'font-mono tabular-nums font-medium w-24 text-right',
                           item.pnl >= 0 ? 'text-accent-primary' : 'text-accent-danger'
                         )}
                       >
@@ -194,176 +420,76 @@ export function Analytics({
             )}
           </CardContent>
         </Card>
-      </div>
 
-      {/* Detailed Metrics Grid */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Detailed Metrics</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {detailedMetrics.map((metric) => (
-              <div key={metric.label} className="p-4 bg-bg-secondary/50 rounded-lg">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="p-1.5 bg-bg-tertiary rounded text-text-secondary">
-                    {metric.icon}
-                  </span>
-                  <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                    {metric.label}
-                  </p>
-                </div>
-                <MetricValue
-                  value={extended[metric.valueKey] as number | null}
-                  format={metric.format}
-                  currency={currency}
-                />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Risk Metrics & Trade Timing Analysis */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Risk &amp; Edge Metrics</CardTitle>
+        <Card padding="sm">
+          <CardHeader className="mb-3">
+            <CardTitle className="text-[15px]">Risk &amp; Holding Insights</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2.5 text-xs">
             {[
-              {
-                label: 'Recovery Factor',
-                value:
-                  extended.recoveryFactor !== null ? formatNumber(extended.recoveryFactor) : '—',
-                desc: 'Net Profit / Max Drawdown',
-              },
-              {
-                label: 'Payoff Ratio',
-                value: extended.payoffRatio !== null ? formatNumber(extended.payoffRatio) : '—',
-                desc: 'Avg Win / Avg Loss',
-              },
               {
                 label: 'Kelly Criterion',
                 value: extended.kellyPct !== null ? `${extended.kellyPct}%` : '—',
-                desc: 'Theoretical optimal risk allocation',
               },
               {
-                label: 'Max Consecutive Losses',
-                value: String(extended.lossStreak),
-                desc: `Current loss streak: ${extended.currentLossStreak}`,
+                label: 'Sharpe / Sortino',
+                value: `${extended.sharpeRatio !== null ? formatNumber(extended.sharpeRatio) : '—'} / ${
+                  extended.sortinoRatio !== null ? formatNumber(extended.sortinoRatio) : '—'
+                }`,
               },
-            ].map((item) => (
+              {
+                label: 'Max Streaks (W / L)',
+                value: `${extended.winStreak}W / ${extended.lossStreak}L`,
+              },
+              {
+                label: 'Avg Holding (Winners / Losers)',
+                value: `${formatDurationMs(extended.avgWinHoldingMs)} / ${formatDurationMs(
+                  extended.avgLossHoldingMs
+                )}`,
+              },
+              {
+                label: 'Net Fees (Commission − Swap)',
+                value: formatCurrency(extended.totalFees, currency),
+              },
+            ].map((row) => (
               <div
-                key={item.label}
-                className="flex items-center justify-between p-3 bg-bg-secondary/50 rounded-lg"
+                key={row.label}
+                className="flex items-center justify-between px-3 py-2 rounded-lg bg-bg-secondary border border-border-primary"
               >
-                <div>
-                  <p className="text-sm font-medium text-text-primary">{item.label}</p>
-                  <p className="text-xs text-text-secondary">{item.desc}</p>
-                </div>
-                <span className="font-mono text-lg text-text-primary">{item.value}</span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Time &amp; Session Analysis</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {[
-              {
-                label: 'Avg Holding Time (Winners)',
-                value: formatDurationMs(extended.avgWinHoldingMs),
-                desc: undefined,
-              },
-              {
-                label: 'Avg Holding Time (Losers)',
-                value: formatDurationMs(extended.avgLossHoldingMs),
-                desc: undefined,
-              },
-              {
-                label: 'Best Entry Hour',
-                value: extended.bestHour ? extended.bestHour.label : '—',
-                desc: extended.bestHour
-                  ? `${extended.bestHour.pnl >= 0 ? '+' : ''}${formatCurrency(
-                      extended.bestHour.pnl,
-                      currency
-                    )}`
-                  : undefined,
-              },
-              {
-                label: 'Worst Entry Hour',
-                value: extended.worstHour ? extended.worstHour.label : '—',
-                desc: extended.worstHour
-                  ? `${extended.worstHour.pnl >= 0 ? '+' : ''}${formatCurrency(
-                      extended.worstHour.pnl,
-                      currency
-                    )}`
-                  : undefined,
-              },
-              {
-                label: 'Best Trading Day',
-                value: extended.bestDay ? extended.bestDay.label : '—',
-                desc: extended.bestDay
-                  ? `${extended.bestDay.pnl >= 0 ? '+' : ''}${formatCurrency(
-                      extended.bestDay.pnl,
-                      currency
-                    )}`
-                  : undefined,
-              },
-              {
-                label: 'Worst Trading Day',
-                value: extended.worstDay ? extended.worstDay.label : '—',
-                desc: extended.worstDay
-                  ? `${extended.worstDay.pnl >= 0 ? '+' : ''}${formatCurrency(
-                      extended.worstDay.pnl,
-                      currency
-                    )}`
-                  : undefined,
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center justify-between p-3 bg-bg-secondary/50 rounded-lg"
-              >
-                <div>
-                  <p className="text-sm font-medium text-text-primary">{item.label}</p>
-                  {item.desc && <p className="text-xs text-text-secondary">{item.desc}</p>}
-                </div>
-                <span className="font-mono text-base text-text-primary">{item.value}</span>
+                <span className="text-text-secondary">{row.label}</span>
+                <span className="font-mono tabular-nums font-medium text-text-primary">
+                  {row.value}
+                </span>
               </div>
             ))}
           </CardContent>
         </Card>
       </div>
 
-      {/* Symbol Breakdown */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Performance by Symbol</CardTitle>
+      {/* Performance by Symbol */}
+      <Card padding="sm">
+        <CardHeader className="mb-3">
+          <CardTitle className="text-[15px]">Performance by Symbol</CardTitle>
         </CardHeader>
         <CardContent>
           {extended.symbolBreakdown.length === 0 ? (
-            <p className="text-text-muted text-sm py-4 text-center">No closed trades yet</p>
+            <p className="text-text-muted text-xs py-4 text-center">No closed trades yet</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {extended.symbolBreakdown.map((sym) => (
                 <div
                   key={sym.key}
-                  className="p-3.5 bg-bg-secondary/50 rounded-lg border border-border-primary flex items-center justify-between"
+                  className="p-3 bg-bg-secondary rounded-lg border border-border-primary flex items-center justify-between"
                 >
                   <div>
-                    <p className="font-semibold text-text-primary">{sym.label}</p>
-                    <p className="text-xs text-text-secondary">
+                    <p className="font-mono text-xs font-semibold text-text-primary">{sym.label}</p>
+                    <p className="text-[11px] text-text-secondary mt-0.5">
                       {sym.trades} trade{sym.trades !== 1 ? 's' : ''} • {sym.winRate}% win
                     </p>
                   </div>
                   <span
                     className={cn(
-                      'font-mono font-semibold text-sm',
+                      'font-mono tabular-nums font-semibold text-xs',
                       sym.netPnL >= 0 ? 'text-accent-primary' : 'text-accent-danger'
                     )}
                   >

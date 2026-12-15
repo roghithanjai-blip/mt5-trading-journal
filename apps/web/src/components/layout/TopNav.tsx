@@ -3,16 +3,18 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select, SelectOption } from '@/components/ui/Select';
 import { Account, Strategy, TradeFilters, DateRange } from '@/types';
+import { formatJournalBrandTitle, getUserInitials, cn } from '@/lib/utils';
 import {
+  CandlestickChart,
   Search,
-  Filter,
+  SlidersHorizontal,
   Calendar,
   ChevronDown,
-  Menu,
   Plus,
   Settings as SettingsIcon,
-  User,
+  Target,
   LogOut,
+  Menu,
 } from 'lucide-react';
 
 interface TopNavProps {
@@ -62,6 +64,10 @@ export function TopNav({
   const profileRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLDivElement>(null);
   const dateRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const brandTitle = formatJournalBrandTitle(userName, userEmail);
+  const initials = getUserInitials(userName, userEmail);
 
   const accountOptions: SelectOption[] = [
     ...(accounts.length > 1
@@ -99,6 +105,17 @@ export function TopNav({
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   const handleDateRangePreset = (preset: string) => {
@@ -148,176 +165,200 @@ export function TopNav({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-bg-card/80 backdrop-blur-sm border-b border-border-primary">
-      <div className="flex h-full items-center justify-between px-4 gap-3">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+    <header className="sticky top-0 z-30 h-14 bg-bg-primary border-b border-border-primary">
+      <div className="flex h-full items-center justify-between px-4 md:px-6 gap-3">
+        {/* Mobile Brand Header (matches Stitch Mobile TopAppBar) */}
+        <div className="flex items-center gap-2.5 md:hidden min-w-0">
           {onOpenMobileMenu && (
             <button
               type="button"
               onClick={onOpenMobileMenu}
-              className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-tertiary md:hidden"
+              className="p-1.5 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-secondary"
               aria-label="Open navigation menu"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
           )}
+          <CandlestickChart className="h-5 w-5 text-text-primary shrink-0" />
+          <span className="text-[15px] font-bold tracking-tight text-text-primary truncate">
+            {brandTitle}
+          </span>
+        </div>
 
-          <div className="relative w-full max-w-sm">
+        {/* Desktop Search + Filter & Date Controls */}
+        <div className="hidden md:flex items-center gap-2.5 flex-1 min-w-0">
+          <div className="relative w-72 lg:w-80">
             <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted"
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-secondary pointer-events-none"
               aria-hidden="true"
             />
             <Input
-              placeholder="Search symbol, notes..."
-              className="pl-10"
+              ref={searchInputRef}
+              placeholder="Quick jump (⌘K)..."
+              className="pl-9 py-1.5 h-8 text-xs bg-bg-secondary border-border-primary"
               value={filters.search || ''}
               onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
               aria-label="Search trades"
+            />
+          </div>
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-2">
+          <div className="relative hidden sm:block">
+            <Select
+              aria-label="Select trading account"
+              options={accountOptions}
+              value={selectedAccountId ?? currentAccount?.id ?? ''}
+              onChange={(e) => onAccountChange(e.target.value)}
+              className="h-8 py-1 text-xs w-44 lg:w-48 bg-bg-secondary border-border-primary"
             />
           </div>
 
           {showFilters && (
             <div className="hidden lg:flex items-center gap-2">
               <div className="relative" ref={filterRef}>
-                <Button
-                  variant="outline"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => {
                     setIsFilterOpen((v) => !v);
                     setIsDateOpen(false);
                   }}
-                  className="gap-1.5"
+                  aria-label="Filter trades"
                   aria-expanded={isFilterOpen}
                   aria-haspopup="true"
+                  className={cn(
+                    'h-8 px-2.5 rounded-lg bg-bg-secondary border border-border-primary text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors duration-150 flex items-center gap-1.5 text-xs font-medium cursor-pointer',
+                    activeFilterCount > 0 && 'border-text-primary text-text-primary'
+                  )}
                 >
-                  <Filter className="h-4 w-4" aria-hidden="true" />
-                  <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                </Button>
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {activeFilterCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px]">{activeFilterCount}</span>
+                  )}
+                </button>
 
                 {isFilterOpen && (
-                  <div className="absolute left-0 mt-2 w-72 bg-bg-card border border-border-secondary rounded-lg shadow-xl p-3 z-50">
-                    <div className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-medium text-text-secondary mb-1">
-                          Symbol
-                        </label>
-                        <Select
-                          options={[
-                            { value: '', label: 'All Symbols' },
-                            ...availableSymbols.map((s) => ({ value: s, label: s })),
-                          ]}
-                          value={filters.symbol || ''}
-                          onChange={(e) =>
-                            onFiltersChange({ ...filters, symbol: e.target.value || undefined })
-                          }
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-text-secondary mb-1">
-                          Direction
-                        </label>
-                        <Select
-                          options={[
-                            { value: '', label: 'All Directions' },
-                            { value: 'long', label: 'Long' },
-                            { value: 'short', label: 'Short' },
-                          ]}
-                          value={filters.direction || ''}
-                          onChange={(e) =>
-                            onFiltersChange({
-                              ...filters,
-                              direction: (e.target.value || undefined) as 'long' | 'short' | undefined,
-                            })
-                          }
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-text-secondary mb-1">
-                          Status
-                        </label>
-                        <Select
-                          options={[
-                            { value: '', label: 'All Statuses' },
-                            { value: 'open', label: 'Open' },
-                            { value: 'closed', label: 'Closed' },
-                            { value: 'cancelled', label: 'Cancelled' },
-                          ]}
-                          value={filters.status || ''}
-                          onChange={(e) =>
-                            onFiltersChange({
-                              ...filters,
-                              status: (e.target.value || undefined) as
-                                | 'open'
-                                | 'closed'
-                                | 'cancelled'
-                                | undefined,
-                            })
-                          }
-                        />
-                      </div>
-                      {strategies.length > 0 && (
-                        <div>
-                          <label className="block text-xs font-medium text-text-secondary mb-1">
-                            Strategy
-                          </label>
-                          <Select
-                            options={[
-                              { value: '', label: 'All Strategies' },
-                              ...strategies.map((s) => ({ value: s.id, label: s.name })),
-                            ]}
-                            value={filters.strategyId || ''}
-                            onChange={(e) =>
-                              onFiltersChange({
-                                ...filters,
-                                strategyId: e.target.value || undefined,
-                              })
-                            }
-                          />
-                        </div>
-                      )}
-                      {activeFilterCount > 0 && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full"
-                          onClick={() =>
-                            onFiltersChange({
-                              search: filters.search || '',
-                            })
-                          }
-                        >
-                          Clear Filters
-                        </Button>
-                      )}
+                  <div className="absolute right-0 mt-2 w-72 bg-bg-card border border-border-secondary rounded-xl p-3.5 z-50 space-y-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-text-secondary mb-1">
+                        Symbol
+                      </label>
+                      <Select
+                        options={[
+                          { value: '', label: 'All Symbols' },
+                          ...availableSymbols.map((s) => ({ value: s, label: s })),
+                        ]}
+                        value={filters.symbol || ''}
+                        onChange={(e) =>
+                          onFiltersChange({ ...filters, symbol: e.target.value || undefined })
+                        }
+                      />
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-text-secondary mb-1">
+                        Direction
+                      </label>
+                      <Select
+                        options={[
+                          { value: '', label: 'All Directions' },
+                          { value: 'long', label: 'Long' },
+                          { value: 'short', label: 'Short' },
+                        ]}
+                        value={filters.direction || ''}
+                        onChange={(e) =>
+                          onFiltersChange({
+                            ...filters,
+                            direction: (e.target.value || undefined) as 'long' | 'short' | undefined,
+                          })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-text-secondary mb-1">
+                        Status
+                      </label>
+                      <Select
+                        options={[
+                          { value: '', label: 'All Statuses' },
+                          { value: 'open', label: 'Open' },
+                          { value: 'closed', label: 'Closed' },
+                          { value: 'cancelled', label: 'Cancelled' },
+                        ]}
+                        value={filters.status || ''}
+                        onChange={(e) =>
+                          onFiltersChange({
+                            ...filters,
+                            status: (e.target.value || undefined) as
+                              | 'open'
+                              | 'closed'
+                              | 'cancelled'
+                              | undefined,
+                          })
+                        }
+                      />
+                    </div>
+                    {strategies.length > 0 && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-text-secondary mb-1">
+                          Strategy
+                        </label>
+                        <Select
+                          options={[
+                            { value: '', label: 'All Strategies' },
+                            ...strategies.map((s) => ({ value: s.id, label: s.name })),
+                          ]}
+                          value={filters.strategyId || ''}
+                          onChange={(e) =>
+                            onFiltersChange({
+                              ...filters,
+                              strategyId: e.target.value || undefined,
+                            })
+                          }
+                        />
+                      </div>
+                    )}
+                    {activeFilterCount > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full"
+                        onClick={() =>
+                          onFiltersChange({
+                            search: filters.search || '',
+                          })
+                        }
+                      >
+                        Clear Filters
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
 
               <div className="relative" ref={dateRef}>
-                <Button
-                  variant="outline"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => {
                     setIsDateOpen((v) => !v);
                     setIsFilterOpen(false);
                   }}
-                  className="gap-1.5"
+                  aria-label="Date range"
                   aria-expanded={isDateOpen}
                   aria-haspopup="true"
+                  className="h-8 px-2.5 rounded-lg bg-bg-secondary border border-border-primary text-text-secondary hover:bg-bg-tertiary hover:text-text-primary transition-colors duration-150 flex items-center gap-1.5 text-xs font-medium cursor-pointer"
                 >
-                  <Calendar className="h-4 w-4" aria-hidden="true" />
-                  <span>
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden xl:inline font-mono tabular-nums text-[11px]">
                     {activePreset === 'all'
                       ? 'All Time'
                       : `${dateRange.from.toLocaleDateString()} – ${dateRange.to.toLocaleDateString()}`}
                   </span>
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                </Button>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
 
                 {isDateOpen && (
-                  <div className="absolute left-0 mt-2 w-64 bg-bg-card border border-border-secondary rounded-lg shadow-xl p-3 z-50 space-y-3">
+                  <div className="absolute right-0 mt-2 w-64 bg-bg-card border border-border-secondary rounded-xl p-3.5 z-50 space-y-3">
                     <Select
                       label="Date Range"
                       options={dateRangeOptions}
@@ -359,62 +400,59 @@ export function TopNav({
               </div>
             </div>
           )}
-        </div>
 
-        <div className="flex items-center gap-2.5">
           {onAddTrade && (
-            <Button size="sm" onClick={onAddTrade} className="gap-1.5 rounded-md">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Log Trade</span>
+            <Button size="sm" onClick={onAddTrade} className="h-8 px-3 text-xs font-semibold gap-1">
+              <Plus className="h-3.5 w-3.5" />
+              <span>Log Trade</span>
             </Button>
           )}
 
-          <div className="relative hidden sm:block">
-            <Select
-              aria-label="Select trading account"
-              options={accountOptions}
-              value={selectedAccountId ?? currentAccount?.id ?? ''}
-              onChange={(e) => onAccountChange(e.target.value)}
-              className="w-48"
-            />
-          </div>
+          <div className="hidden md:block h-5 w-px bg-border-primary mx-0.5" />
 
           <div className="relative" ref={profileRef}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2"
+            <button
+              type="button"
               onClick={() => setIsProfileOpen((v) => !v)}
+              aria-label="Open profile menu"
               aria-expanded={isProfileOpen}
               aria-haspopup="true"
+              className="w-8 h-8 rounded-full bg-bg-secondary border border-border-secondary flex items-center justify-center text-[11px] font-semibold text-text-primary hover:bg-bg-tertiary transition-colors duration-150 cursor-pointer"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-primary/10">
-                <User className="h-4 w-4 text-accent-primary" />
-              </div>
-              <span className="hidden xl:block text-sm font-medium text-text-primary">
-                {userName}
-              </span>
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            </Button>
+              {initials}
+            </button>
 
             {isProfileOpen && (
-              <div className="absolute right-0 mt-2 w-52 bg-bg-card border border-border-secondary rounded-lg shadow-xl py-1 z-50">
-                <div className="px-3 py-2 border-b border-border-primary">
-                  <p className="text-sm font-medium text-text-primary">{userName}</p>
-                  <p className="text-xs text-text-secondary truncate">{userEmail}</p>
+              <div className="absolute right-0 mt-2 w-56 bg-bg-card border border-border-secondary rounded-xl py-1.5 z-50">
+                <div className="px-3.5 py-2 border-b border-border-primary">
+                  <p className="text-xs font-semibold text-text-primary truncate">{userName}</p>
+                  <p className="text-[11px] text-text-secondary truncate">{userEmail}</p>
                 </div>
                 {onNavigate && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProfileOpen(false);
-                      onNavigate('/settings');
-                    }}
-                    className="w-full px-3 py-2 text-left text-sm text-text-secondary hover:text-text-primary hover:bg-bg-tertiary flex items-center gap-2"
-                  >
-                    <SettingsIcon className="h-4 w-4" />
-                    Settings
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        onNavigate('/strategies');
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-bg-secondary flex items-center gap-2 cursor-pointer"
+                    >
+                      <Target className="h-3.5 w-3.5" />
+                      Strategies &amp; Tags
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        onNavigate('/settings');
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-text-secondary hover:text-text-primary hover:bg-bg-secondary flex items-center gap-2 cursor-pointer"
+                    >
+                      <SettingsIcon className="h-3.5 w-3.5" />
+                      Settings
+                    </button>
+                  </>
                 )}
                 {onSignOut && (
                   <button
@@ -423,9 +461,9 @@ export function TopNav({
                       setIsProfileOpen(false);
                       onSignOut();
                     }}
-                    className="w-full px-3 py-2 text-left text-sm text-accent-danger hover:bg-accent-danger/10 flex items-center gap-2 border-t border-border-primary"
+                    className="w-full px-3.5 py-2 text-left text-xs text-accent-danger hover:bg-accent-danger/10 flex items-center gap-2 border-t border-border-primary cursor-pointer"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-3.5 w-3.5" />
                     Sign Out
                   </button>
                 )}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   DashboardMetrics,
   EquityPoint,
@@ -11,23 +11,10 @@ import {
 import { MetricCard } from './MetricCard';
 import { EquityCurve } from '@/components/charts/EquityCurve';
 import { DailyPnLChart } from '@/components/charts/DailyPnL';
-import { WinLossDistributionChart } from '@/components/charts/WinLossDistribution';
-import { TradeRow, TRADE_COLUMNS } from './TradeRow';
-import { Table } from '@/components/ui/Table';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import {
-  TrendingUp,
-  TrendingDown,
-  Target,
-  Trophy,
-  Clock,
-  DollarSign,
-  Users,
-  BarChart3,
-  Plus,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Plus } from 'lucide-react';
+import { cn, formatCurrency, formatDateTime, formatNumber, pnlColor } from '@/lib/utils';
 
 interface DashboardProps {
   metrics: DashboardMetrics;
@@ -51,7 +38,6 @@ export function Dashboard({
   metrics,
   equityCurve,
   dailyPnL,
-  winLossDistribution,
   recentTrades,
   totalFilteredTrades,
   currentAccount,
@@ -64,10 +50,37 @@ export function Dashboard({
   onClearDemoData,
   className,
 }: DashboardProps) {
-  const [visibleCount, setVisibleCount] = useState(10);
+  const [visibleCount, setVisibleCount] = useState(5);
   const currency = currentAccount?.currency || 'USD';
   const strategyMap = new Map(strategies.map((s) => [s.id, s]));
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
+
+  const summary = useMemo(() => {
+    const closed = recentTrades.filter((t) => t.status === 'closed' && t.profit !== null);
+    const wins = closed.filter((t) => (t.profit ?? 0) > 0);
+    const losses = closed.filter((t) => (t.profit ?? 0) < 0);
+    const longs = closed.filter((t) => t.direction === 'long');
+    const shorts = closed.filter((t) => t.direction === 'short');
+    const longWins = longs.filter((t) => (t.profit ?? 0) > 0).length;
+    const shortWins = shorts.filter((t) => (t.profit ?? 0) > 0).length;
+
+    const bestTrade = closed.length > 0 ? Math.max(...closed.map((t) => t.profit ?? 0)) : 0;
+    const worstTrade = closed.length > 0 ? Math.min(...closed.map((t) => t.profit ?? 0)) : 0;
+
+    return {
+      totalClosed: closed.length,
+      winCount: wins.length,
+      lossCount: losses.length,
+      winShare: closed.length > 0 ? (wins.length / closed.length) * 100 : 0,
+      lossShare: closed.length > 0 ? (losses.length / closed.length) * 100 : 0,
+      longCount: longs.length,
+      longWinRate: longs.length > 0 ? (longWins / longs.length) * 100 : 0,
+      shortCount: shorts.length,
+      shortWinRate: shorts.length > 0 ? (shortWins / shorts.length) * 100 : 0,
+      bestTrade,
+      worstTrade,
+    };
+  }, [recentTrades]);
 
   const metricCards = [
     {
@@ -75,53 +88,54 @@ export function Dashboard({
       value: metrics.netPnL,
       format: 'pnl' as const,
       currency,
-      icon: <DollarSign className="h-5 w-5" />,
+      tone: 'auto' as const,
     },
     {
       label: 'Win Rate',
       value: metrics.winRate,
       format: 'percent' as const,
-      icon: <Target className="h-5 w-5" />,
-    },
-    {
-      label: 'Closed Trades',
-      value: metrics.totalTrades,
-      format: 'integer' as const,
-      icon: <Trophy className="h-5 w-5" />,
+      tone: 'neutral' as const,
     },
     {
       label: 'Profit Factor',
       value: metrics.profitFactor,
       format: 'number' as const,
-      icon: <BarChart3 className="h-5 w-5" />,
-    },
-    {
-      label: 'Avg Win',
-      value: metrics.avgWin,
-      format: 'currency' as const,
-      currency,
-      icon: <TrendingUp className="h-5 w-5" />,
-    },
-    {
-      label: 'Avg Loss',
-      value: metrics.avgLoss,
-      format: 'currency' as const,
-      currency,
-      icon: <TrendingDown className="h-5 w-5" />,
-    },
-    {
-      label: 'Max Drawdown',
-      value: metrics.maxDrawdown,
-      format: 'currency' as const,
-      currency,
-      icon: <Clock className="h-5 w-5" />,
+      tone: 'neutral' as const,
     },
     {
       label: 'Expectancy',
       value: metrics.expectancy,
-      format: 'currency' as const,
+      format: 'pnl' as const,
       currency,
-      icon: <Users className="h-5 w-5" />,
+      tone: 'auto' as const,
+    },
+    {
+      label: 'Best Trade',
+      value: summary.bestTrade,
+      format: 'pnl' as const,
+      currency,
+      tone: summary.bestTrade > 0 ? ('positive' as const) : ('neutral' as const),
+    },
+    {
+      label: 'Worst Trade',
+      value: summary.worstTrade,
+      format: 'pnl' as const,
+      currency,
+      tone: summary.worstTrade < 0 ? ('negative' as const) : ('neutral' as const),
+    },
+    {
+      label: 'Average Win',
+      value: metrics.avgWin,
+      format: 'pnl' as const,
+      currency,
+      tone: metrics.avgWin > 0 ? ('positive' as const) : ('neutral' as const),
+    },
+    {
+      label: 'Average Loss',
+      value: metrics.avgLoss > 0 ? -Math.abs(metrics.avgLoss) : 0,
+      format: 'pnl' as const,
+      currency,
+      tone: metrics.avgLoss > 0 ? ('negative' as const) : ('neutral' as const),
     },
   ];
 
@@ -129,31 +143,33 @@ export function Dashboard({
   const hasMore = recentTrades.length > visibleCount;
 
   return (
-    <div className={cn('space-y-6', className)}>
+    <div className={cn('space-y-4', className)}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary">Trading Dashboard</h1>
-          <p className="text-text-secondary mt-1">
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-text-primary">
+            Trading Dashboard
+          </h1>
+          <p className="text-xs text-text-secondary">
             {currentAccount
               ? `${currentAccount.name} (${currentAccount.broker} • ${currency})`
               : `All Accounts (${accounts.length})`}
-            {' '}• {totalFilteredTrades} trade{totalFilteredTrades !== 1 ? 's' : ''} in selected range
+            {' '}• {totalFilteredTrades} trade{totalFilteredTrades !== 1 ? 's' : ''}
           </p>
         </div>
         {onAddTrade && (
-          <Button onClick={onAddTrade} className="rounded-md">
-            <Plus className="h-4 w-4 mr-2" />
+          <Button onClick={onAddTrade} size="sm" className="self-start sm:self-auto md:hidden">
+            <Plus className="h-3.5 w-3.5" />
             Log Trade
           </Button>
         )}
       </div>
 
-      {/* Local Storage / Demo Data Info */}
+      {/* Sample / Local Info Banner */}
       {isDemoData && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 bg-accent-info/10 border border-accent-info/30 rounded-lg text-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 bg-bg-card border border-border-secondary rounded-xl text-xs">
           <div className="text-text-secondary">
-            <span className="font-medium text-accent-info">Sample Data Loaded</span>
+            <span className="font-semibold text-text-primary">Sample Data Loaded</span>
             <span> — Your edits and new trades are saved locally in your browser.</span>
           </div>
           {onClearDemoData && (
@@ -164,8 +180,8 @@ export function Dashboard({
         </div>
       )}
 
-      {/* Metrics Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 4x2 KPI Summary Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {metricCards.map((metric) => (
           <MetricCard
             key={metric.label}
@@ -173,59 +189,229 @@ export function Dashboard({
             value={metric.value}
             format={metric.format}
             currency={metric.currency}
-            icon={metric.icon}
+            tone={metric.tone}
           />
         ))}
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <EquityCurve data={equityCurve} height={320} currency={currency} showDrawdown />
-        <DailyPnLChart data={dailyPnL} height={320} currency={currency} />
+      {/* Performance Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <EquityCurve data={equityCurve} height={220} currency={currency} showDrawdown />
+        <DailyPnLChart data={dailyPnL} height={220} currency={currency} />
       </div>
 
-      {/* Win/Loss Distribution & Recent Trades */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <WinLossDistributionChart
-          data={winLossDistribution}
-          height={320}
-          className="lg:col-span-1"
-        />
+      {/* Win/Loss Distribution + Recent Trades Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card className="lg:col-span-4 flex flex-col justify-between" padding="sm">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-text-primary">
+                Win / Loss Distribution
+              </h2>
+              <span className="font-mono tabular-nums text-[11px] text-text-secondary">
+                {summary.totalClosed} Closed
+              </span>
+            </div>
 
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Recent Trades</CardTitle>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                <span className="text-accent-primary">
+                  {summary.winCount} Wins ({summary.winShare.toFixed(1)}%)
+                </span>
+                <span className="text-accent-danger">
+                  {summary.lossCount} Losses ({summary.lossShare.toFixed(1)}%)
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-bg-secondary overflow-hidden flex">
+                <div
+                  className="bg-accent-primary h-full transition-all duration-300"
+                  style={{ width: `${summary.winShare}%` }}
+                />
+                <div
+                  className="bg-accent-danger h-full transition-all duration-300"
+                  style={{ width: `${summary.lossShare}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-4 mt-4 border-t border-border-primary">
+            <div className="bg-bg-secondary border border-border-primary rounded-lg p-3 flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-text-secondary">Longs</span>
+              <div className="flex items-baseline justify-between">
+                <span className="font-mono tabular-nums text-sm font-semibold text-text-primary">
+                  {summary.longCount}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-accent-primary">
+                  {summary.longWinRate.toFixed(1)}% WR
+                </span>
+              </div>
+            </div>
+            <div className="bg-bg-secondary border border-border-primary rounded-lg p-3 flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-text-secondary">Shorts</span>
+              <div className="flex items-baseline justify-between">
+                <span className="font-mono tabular-nums text-sm font-semibold text-text-primary">
+                  {summary.shortCount}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-text-secondary">
+                  {summary.shortWinRate.toFixed(1)}% WR
+                </span>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-8 flex flex-col" padding="none">
+          <CardHeader className="flex flex-row items-center justify-between px-4 py-3 border-b border-border-primary mb-0">
+            <CardTitle className="text-[15px]">Recent Trades</CardTitle>
             {onViewAll && (
-              <Button variant="ghost" size="sm" onClick={onViewAll}>
-                View All
-              </Button>
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="text-xs font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+              >
+                View all
+              </button>
             )}
           </CardHeader>
-          <CardContent className="p-0">
-            <Table
-              columns={TRADE_COLUMNS}
-              data={displayedTrades}
-              keyExtractor={(trade) => trade.id}
-              rowClassName={() => 'cursor-pointer'}
-              loading={false}
-              emptyMessage="No trades match the current filters"
-              renderRow={(trade) => (
-                <TradeRow
-                  trade={trade}
-                  onClick={() => onTradeClick(trade)}
-                  onViewDetails={(e) => {
-                    e.stopPropagation();
-                    onTradeClick(trade);
-                  }}
-                  currency={currentAccount?.currency || trade.profitCurrency || 'USD'}
-                  strategy={trade.strategyId ? strategyMap.get(trade.strategyId) : undefined}
-                  accountName={!currentAccount ? accountMap.get(trade.accountId)?.name : undefined}
-                />
-              )}
-            />
+
+          <CardContent className="p-0 flex-1">
+            {displayedTrades.length === 0 ? (
+              <div className="py-10 text-center text-xs text-text-muted">
+                No trades match the current filters
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-border-primary text-[11px] font-medium text-text-secondary">
+                        <th className="px-4 py-2.5 font-medium">Symbol</th>
+                        <th className="px-4 py-2.5 font-medium">Side</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Lots</th>
+                        <th className="px-4 py-2.5 font-medium">Strategy</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Net P&amp;L</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-primary text-[13px]">
+                      {displayedTrades.map((trade) => {
+                        const strategy = trade.strategyId
+                          ? strategyMap.get(trade.strategyId)
+                          : undefined;
+                        const account = accountMap.get(trade.accountId);
+                        const tradeCurrency = account?.currency || trade.profitCurrency || currency;
+                        return (
+                          <tr
+                            key={trade.id}
+                            onClick={() => onTradeClick(trade)}
+                            className="hover:bg-bg-secondary transition-colors duration-150 cursor-pointer"
+                          >
+                            <td className="px-4 py-2.5 font-mono font-medium text-text-primary">
+                              {trade.symbol}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <span
+                                className={cn(
+                                  'px-1.5 py-0.5 rounded bg-bg-secondary font-mono text-[11px]',
+                                  trade.direction === 'long'
+                                    ? 'text-accent-primary'
+                                    : 'text-accent-danger'
+                                )}
+                              >
+                                {trade.direction.toUpperCase()}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-mono tabular-nums text-text-primary">
+                              {formatNumber(trade.volume)}
+                            </td>
+                            <td className="px-4 py-2.5 text-text-secondary">
+                              {strategy?.name || account?.name || 'Discretionary'}
+                            </td>
+                            <td
+                              className={cn(
+                                'px-4 py-2.5 text-right font-mono tabular-nums font-medium',
+                                trade.profit !== null ? pnlColor(trade.profit) : 'text-text-muted'
+                              )}
+                            >
+                              {trade.profit !== null
+                                ? `${trade.profit >= 0 ? '+' : ''}${formatCurrency(
+                                    trade.profit,
+                                    tradeCurrency
+                                  )}`
+                                : 'Open'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Compact Execution Cards */}
+                <div className="md:hidden divide-y divide-border-primary">
+                  {displayedTrades.map((trade) => {
+                    const account = accountMap.get(trade.accountId);
+                    const tradeCurrency = account?.currency || trade.profitCurrency || currency;
+                    return (
+                      <button
+                        key={trade.id}
+                        type="button"
+                        onClick={() => onTradeClick(trade)}
+                        className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-bg-secondary transition-colors"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-text-primary">
+                              {trade.symbol}
+                            </span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono px-1.5 py-0.5 rounded bg-bg-tertiary',
+                                trade.direction === 'long'
+                                  ? 'text-accent-primary'
+                                  : 'text-accent-danger'
+                              )}
+                            >
+                              {trade.direction.toUpperCase()}
+                            </span>
+                          </div>
+                          <div className="font-mono tabular-nums text-[11px] text-text-secondary mt-0.5">
+                            {formatNumber(trade.volume)} Lots •{' '}
+                            {formatDateTime(trade.entryTime, {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div
+                            className={cn(
+                              'font-mono tabular-nums text-sm font-semibold',
+                              trade.profit !== null ? pnlColor(trade.profit) : 'text-text-muted'
+                            )}
+                          >
+                            {trade.profit !== null
+                              ? `${trade.profit >= 0 ? '+' : ''}${formatCurrency(
+                                  trade.profit,
+                                  tradeCurrency
+                                )}`
+                              : 'Open'}
+                          </div>
+                          <div className="text-[11px] text-text-muted capitalize">{trade.status}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </CardContent>
+
           {(hasMore || onViewAll) && (
-            <CardFooter className="border-t border-border-primary flex gap-2">
+            <CardFooter className="border-t border-border-primary px-4 py-2.5 mt-0">
               {hasMore ? (
                 <Button
                   variant="ghost"

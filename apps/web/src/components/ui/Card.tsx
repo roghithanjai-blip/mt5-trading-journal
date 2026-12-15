@@ -10,8 +10,8 @@ const Card = forwardRef<HTMLDivElement, CardProps>(
   ({ className, variant = 'default', padding = 'md', children, ...props }, ref) => {
     const variants = {
       default: 'bg-bg-card border border-border-primary',
-      outlined: 'bg-transparent border border-border-secondary',
-      elevated: 'bg-bg-card shadow-xl border border-border-primary',
+      outlined: 'bg-bg-card/60 border border-border-secondary',
+      elevated: 'bg-bg-card border border-border-secondary',
     };
     
     const paddings = {

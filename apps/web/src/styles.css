@@ -1,22 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg-primary: #0a0e17;
-  --color-bg-secondary: #111827;
-  --color-bg-tertiary: #1f2937;
-  --color-bg-card: #111827;
-  --color-border-primary: #1f2937;
-  --color-border-secondary: #374151;
-  --color-text-primary: #f3f4f6;
-  --color-text-secondary: #9ca3af;
-  --color-text-muted: #6b7280;
-  --color-accent-primary: #10b981;
-  --color-accent-secondary: #3b82f6;
-  --color-accent-danger: #ef4444;
-  --color-accent-warning: #f59e0b;
-  --color-accent-info: #06b6d4;
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --color-bg-primary: #0b0d10;
+  --color-bg-secondary: #1a1e25;
+  --color-bg-tertiary: #232830;
+  --color-bg-card: #13161b;
+  --color-border-primary: #232830;
+  --color-border-secondary: #343b46;
+  --color-text-primary: #edeff2;
+  --color-text-secondary: #949ba6;
+  --color-text-muted: #6e7682;
+  --color-cta-primary: #edeff2;
+  --color-cta-hover: #ffffff;
+  --color-cta-text: #0b0d10;
+  --color-accent-primary: #34c79b;
+  --color-accent-secondary: #949ba6;
+  --color-accent-danger: #e06c75;
+  --color-accent-warning: #d9a05b;
+  --color-accent-info: #949ba6;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {

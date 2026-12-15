@@ -9,20 +9,24 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', loading, disabled, children, ...props }, ref) => {
-    const baseStyles = 'inline-flex items-center justify-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 disabled:opacity-50 disabled:pointer-events-none';
-    
+    const baseStyles =
+      'inline-flex items-center justify-center font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:border-text-primary disabled:opacity-45 disabled:pointer-events-none cursor-pointer';
+
     const variants = {
-      primary: 'bg-accent-primary text-bg-primary hover:bg-accent-primary/90',
-      secondary: 'bg-bg-tertiary text-text-primary hover:bg-bg-tertiary/80 border border-border-secondary',
-      outline: 'border border-border-secondary text-text-primary hover:bg-bg-tertiary',
-      ghost: 'text-text-primary hover:bg-bg-tertiary',
-      danger: 'bg-accent-danger text-white hover:bg-accent-danger/90',
+      primary: 'bg-cta-primary text-cta-text hover:bg-cta-hover',
+      secondary:
+        'bg-bg-secondary text-text-primary hover:bg-bg-tertiary border border-border-secondary',
+      outline:
+        'bg-bg-secondary/70 border border-border-secondary text-text-primary hover:bg-bg-tertiary',
+      ghost: 'text-text-secondary hover:text-text-primary hover:bg-bg-secondary',
+      danger:
+        'bg-bg-secondary border border-border-secondary text-accent-danger hover:bg-accent-danger/10 hover:border-accent-danger/40',
     };
-    
+
     const sizes = {
-      sm: 'h-8 px-3 text-sm gap-1.5',
-      md: 'h-10 px-4 text-sm gap-2',
-      lg: 'h-12 px-6 text-base gap-2',
+      sm: 'h-8 px-3 text-xs rounded-lg gap-1.5',
+      md: 'h-9 px-3.5 text-[13px] rounded-lg gap-2',
+      lg: 'h-11 px-5 text-sm rounded-lg gap-2',
     };
     
     return (

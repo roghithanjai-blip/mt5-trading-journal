@@ -58,231 +58,182 @@ export function TradeDetails({
     : 5;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
       <div className="bg-bg-card rounded-xl border border-border-primary w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border-primary">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-border-primary">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close">
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h2 className="text-lg font-semibold text-text-primary">{trade.symbol}</h2>
-              <p className="text-sm text-text-secondary">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-lg font-semibold text-text-primary">{trade.symbol}</h2>
+                {trade.profit !== null ? (
+                  <span
+                    className={cn(
+                      'font-mono tabular-nums text-xs font-semibold px-2.5 py-0.5 rounded-md border',
+                      pnl >= 0
+                        ? 'text-accent-primary bg-accent-primary/10 border-accent-primary/30'
+                        : 'text-accent-danger bg-accent-danger/10 border-accent-danger/30'
+                    )}
+                  >
+                    {pnl >= 0 ? '+' : ''}
+                    {formatCurrency(pnl, currency)}
+                  </span>
+                ) : (
+                  <Badge variant={isOpen ? 'warning' : 'outline'} size="sm">
+                    {trade.status.toUpperCase()}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-text-secondary mt-0.5">
                 {trade.direction.toUpperCase()} • {trade.status.toUpperCase()}
                 {strategy ? ` • ${strategy.name}` : ''}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {trade.profit !== null ? (
-              <Badge variant={pnl >= 0 ? 'success' : 'danger'} className="text-sm">
-                {pnl >= 0 ? '+' : ''}
-                {formatCurrency(pnl, currency)}
-              </Badge>
-            ) : (
-              <Badge variant={isOpen ? 'warning' : 'outline'} className="text-sm">
-                {trade.status.toUpperCase()}
-              </Badge>
-            )}
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onDuplicate(trade)}
-                aria-label="Duplicate trade"
-                title="Duplicate trade"
-              >
-                <Copy className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(trade)}
-                aria-label="Edit trade"
-                title="Edit trade"
-              >
-                <Edit className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onDelete(trade)}
-                aria-label="Delete trade"
-                title="Delete trade"
-                className="text-accent-danger hover:text-accent-danger/80"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onDuplicate(trade)}
+              aria-label="Duplicate trade"
+              title="Duplicate trade"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Duplicate</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onEdit(trade)}
+              aria-label="Edit trade"
+              title="Edit trade"
+            >
+              <Edit className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Edit</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => onDelete(trade)}
+              aria-label="Delete trade"
+              title="Delete trade"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="ml-1 p-1.5 rounded-lg bg-bg-secondary border border-border-primary text-text-secondary hover:text-text-primary hover:bg-bg-tertiary transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="flex-1 overflow-y-auto p-5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Left Column - Trade Details */}
-            <div className="lg:col-span-2 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <DollarSign className="h-5 w-5 text-accent-primary" />
+            <div className="lg:col-span-2 space-y-4">
+              <Card className="bg-bg-secondary" padding="sm">
+                <CardHeader className="mb-3">
+                  <CardTitle className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+                    <DollarSign className="h-4 w-4 text-accent-primary" />
                     Trade Details
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Symbol
-                      </p>
-                      <p className="text-lg font-mono text-text-primary">{trade.symbol}</p>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Symbol</span>
+                      <span className="font-mono font-medium text-text-primary">
+                        {trade.symbol}
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Direction
-                      </p>
-                      <p
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Direction</span>
+                      <span
                         className={cn(
-                          'text-lg font-semibold',
+                          'font-semibold',
                           trade.direction === 'long' ? 'text-accent-primary' : 'text-accent-danger'
                         )}
                       >
                         {trade.direction === 'long' ? '▲ LONG' : '▼ SHORT'}
-                      </p>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Volume
-                      </p>
-                      <p className="text-lg font-mono text-text-primary">
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Volume</span>
+                      <span className="font-mono tabular-nums text-text-primary">
                         {formatNumber(trade.volume)} lots
-                      </p>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Status
-                      </p>
-                      <Badge
-                        variant={
-                          trade.status === 'open'
-                            ? 'warning'
-                            : trade.status === 'closed'
-                            ? 'default'
-                            : 'danger'
-                        }
-                      >
-                        {trade.status.toUpperCase()}
-                      </Badge>
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Status</span>
+                      <span className="text-text-primary capitalize">{trade.status}</span>
                     </div>
-                  </div>
-
-                  <Separator />
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Entry Price
-                      </p>
-                      <p className="text-lg font-mono text-text-primary">
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Entry Price</span>
+                      <span className="font-mono tabular-nums text-text-primary">
                         {trade.entryPrice.toFixed(priceDecimals)}
-                      </p>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Exit Price
-                      </p>
-                      <p className="text-lg font-mono text-text-primary">
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-secondary">Exit Price</span>
+                      <span className="font-mono tabular-nums text-text-primary">
                         {trade.exitPrice !== null ? trade.exitPrice.toFixed(priceDecimals) : '—'}
-                      </p>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Entry Time
-                      </p>
-                      <p className="text-sm font-mono text-text-primary">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-text-secondary">Entry Time</span>
+                      <span className="font-mono tabular-nums text-text-primary text-right">
                         {formatDateTime(trade.entryTime)}
-                      </p>
+                      </span>
                     </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Exit Time
-                      </p>
-                      <p className="text-sm font-mono text-text-primary">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-text-secondary">Exit Time</span>
+                      <span className="font-mono tabular-nums text-text-primary text-right">
                         {trade.exitTime ? formatDateTime(trade.exitTime) : '—'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <Separator />
-
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Commission
-                      </p>
-                      <p className="text-lg font-mono text-text-primary">
-                        {formatCurrency(trade.commission, currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Swap
-                      </p>
-                      <p
-                        className={cn(
-                          'text-lg font-mono',
-                          trade.swap >= 0 ? 'text-accent-primary' : 'text-accent-danger'
-                        )}
-                      >
-                        {trade.swap >= 0 ? '+' : ''}
-                        {formatCurrency(trade.swap, currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider">
-                        Net P&amp;L
-                      </p>
-                      <p className={cn('text-lg font-bold font-mono', pnlColor(pnl))}>
-                        {trade.profit !== null
-                          ? `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl, currency)}`
-                          : '—'}
-                      </p>
+                      </span>
                     </div>
                   </div>
                 </CardContent>
               </Card>
 
               {/* P&L Breakdown */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="h-5 w-5 text-accent-primary" />
+              <Card className="bg-bg-secondary" padding="sm">
+                <CardHeader className="mb-3">
+                  <CardTitle className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+                    <TrendingUp className="h-4 w-4 text-accent-primary" />
                     P&amp;L Breakdown
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
+                  <div className="space-y-2 text-xs">
+                    <div className="flex justify-between">
                       <span className="text-text-secondary">Gross P&amp;L</span>
-                      <span className="font-mono text-text-primary">
+                      <span className="font-mono tabular-nums text-text-primary">
                         {trade.profit !== null
                           ? formatCurrency(pnl + trade.commission - trade.swap, currency)
                           : '—'}
                       </span>
                     </div>
-                    <div className="flex justify-between text-sm">
+                    <div className="flex justify-between">
                       <span className="text-text-secondary">Commission</span>
-                      <span className="font-mono text-accent-danger">
+                      <span className="font-mono tabular-nums text-accent-danger">
                         -{formatCurrency(trade.commission, currency)}
                       </span>
                     </div>
-                    <div className="flex justify-between text-sm">
+                    <div className="flex justify-between">
                       <span className="text-text-secondary">Swap</span>
                       <span
                         className={cn(
-                          'font-mono',
+                          'font-mono tabular-nums',
                           trade.swap >= 0 ? 'text-accent-primary' : 'text-accent-danger'
                         )}
                       >
@@ -291,9 +242,9 @@ export function TradeDetails({
                       </span>
                     </div>
                     <Separator />
-                    <div className="flex justify-between text-base font-semibold">
-                      <span>Net P&amp;L</span>
-                      <span className={cn(pnlColor(pnl))}>
+                    <div className="flex justify-between text-sm font-semibold pt-1">
+                      <span className="text-text-primary">Net P&amp;L</span>
+                      <span className={cn('font-mono tabular-nums', pnlColor(pnl))}>
                         {trade.profit !== null
                           ? `${pnl >= 0 ? '+' : ''}${formatCurrency(pnl, currency)}`
                           : '—'}
@@ -304,96 +255,80 @@ export function TradeDetails({
               </Card>
 
               {/* Tags, Notes & Screenshots */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Tag className="h-5 w-5 text-accent-primary" />
-                    Tags, Notes &amp; Chart Screenshot
+              <Card className="bg-bg-secondary" padding="sm">
+                <CardHeader className="mb-3">
+                  <CardTitle className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+                    <Tag className="h-4 w-4 text-accent-primary" />
+                    Execution Notes, Tags &amp; Screenshot
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div>
-                    <p className="text-xs font-medium text-text-secondary uppercase tracking-wider mb-2">
-                      Tags
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {trade.tags.length > 0 ? (
-                        trade.tags.map((tagId) => {
-                          const tagObj = tagMap.get(tagId);
-                          return (
-                            <Badge
-                              key={tagId}
-                              variant="outline"
-                              size="sm"
-                              style={
-                                tagObj
-                                  ? {
-                                      backgroundColor: `${tagObj.color}20`,
-                                      color: tagObj.color,
-                                      borderColor: `${tagObj.color}66`,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {tagObj?.name || tagId}
-                            </Badge>
-                          );
-                        })
-                      ) : (
-                        <span className="text-text-muted text-sm">No tags</span>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {trade.tags.length > 0 ? (
+                      trade.tags.map((tagId) => {
+                        const tagObj = tagMap.get(tagId);
+                        return (
+                          <Badge
+                            key={tagId}
+                            variant="outline"
+                            size="sm"
+                            style={
+                              tagObj
+                                ? {
+                                    borderColor: `${tagObj.color}66`,
+                                    color: tagObj.color,
+                                  }
+                                : undefined
+                            }
+                          >
+                            {tagObj?.name || tagId}
+                          </Badge>
+                        );
+                      })
+                    ) : (
+                      <span className="text-text-muted text-xs">No tags</span>
+                    )}
                   </div>
 
                   {trade.notes && (
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider mb-2">
-                        Notes
-                      </p>
-                      <p className="text-text-primary bg-bg-secondary p-4 rounded-lg whitespace-pre-wrap text-sm">
-                        {trade.notes}
-                      </p>
-                    </div>
+                    <p className="text-text-primary bg-bg-card border border-border-primary p-3 rounded-lg whitespace-pre-wrap text-xs leading-relaxed">
+                      {trade.notes}
+                    </p>
                   )}
 
                   {trade.screenshotUrls.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-text-secondary uppercase tracking-wider mb-2">
-                        Screenshots
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {trade.screenshotUrls.map((rawUrl, index) => {
-                          const url = signedUrlMap[rawUrl] || rawUrl;
-                          return brokenImages[url] ? (
-                            <div
-                              key={index}
-                              className="h-36 bg-bg-tertiary rounded-lg border border-border-secondary flex flex-col items-center justify-center text-text-muted text-xs gap-1"
-                            >
-                              <ImageIcon className="h-6 w-6" />
-                              <span>Preview unavailable</span>
-                            </div>
-                          ) : (
-                            <button
-                              key={index}
-                              type="button"
-                              onClick={() => setZoomedUrl(url)}
-                              className="group relative rounded-lg border border-border-secondary overflow-hidden bg-bg-secondary text-left hover:border-accent-primary transition-colors"
-                            >
-                              <img
-                                src={url}
-                                alt={`${trade.symbol} trade chart ${index + 1}`}
-                                className="w-full h-44 object-cover"
-                                onError={() =>
-                                  setBrokenImages((prev) => ({ ...prev, [url]: true }))
-                                }
-                              />
-                              <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/70 text-xs text-white opacity-90 group-hover:opacity-100">
-                                Click to zoom
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {trade.screenshotUrls.map((rawUrl, index) => {
+                        const url = signedUrlMap[rawUrl] || rawUrl;
+                        return brokenImages[url] ? (
+                          <div
+                            key={index}
+                            className="h-36 bg-bg-card rounded-lg border border-border-primary flex flex-col items-center justify-center text-text-muted text-xs gap-1"
+                          >
+                            <ImageIcon className="h-5 w-5" />
+                            <span>Preview unavailable</span>
+                          </div>
+                        ) : (
+                          <button
+                            key={index}
+                            type="button"
+                            onClick={() => setZoomedUrl(url)}
+                            className="group relative rounded-lg border border-border-primary overflow-hidden bg-bg-card text-left hover:border-text-primary transition-colors"
+                          >
+                            <img
+                              src={url}
+                              alt={`${trade.symbol} trade chart ${index + 1}`}
+                              className="w-full h-44 object-cover"
+                              onError={() =>
+                                setBrokenImages((prev) => ({ ...prev, [url]: true }))
+                              }
+                            />
+                            <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-[11px] text-white">
+                              Click to zoom
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </CardContent>
@@ -401,39 +336,34 @@ export function TradeDetails({
             </div>
 
             {/* Right Column - Account & Meta */}
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Target className="h-5 w-5 text-accent-primary" />
+            <div className="space-y-4">
+              <Card className="bg-bg-secondary" padding="sm">
+                <CardHeader className="mb-3">
+                  <CardTitle className="text-xs font-medium text-text-secondary flex items-center gap-1.5">
+                    <Target className="h-4 w-4 text-accent-primary" />
                     Account &amp; Meta
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-3">
                   {account && (
                     <>
-                      <div className="flex items-center gap-3 p-3 bg-bg-secondary/50 rounded-lg">
-                        <div className="p-2 bg-accent-primary/10 rounded-lg">
-                          <DollarSign className="h-5 w-5 text-accent-primary" />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-text-primary">{account.name}</p>
-                          <p className="text-xs text-text-secondary">
-                            {account.broker} • {account.currency}
-                          </p>
-                        </div>
+                      <div className="p-3 bg-bg-card border border-border-primary rounded-lg">
+                        <p className="text-xs font-semibold text-text-primary">{account.name}</p>
+                        <p className="text-[11px] text-text-secondary mt-0.5">
+                          {account.broker} • {account.currency}
+                        </p>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                          <p className="text-xs text-text-secondary">Balance</p>
-                          <p className="font-mono text-text-primary">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="p-2.5 bg-bg-card border border-border-primary rounded-lg">
+                          <p className="text-[11px] text-text-secondary">Balance</p>
+                          <p className="font-mono tabular-nums text-xs font-semibold text-text-primary mt-0.5">
                             {formatCurrency(account.balance, account.currency)}
                           </p>
                         </div>
-                        <div className="p-3 bg-bg-secondary/50 rounded-lg">
-                          <p className="text-xs text-text-secondary">Equity</p>
-                          <p className="font-mono text-text-primary">
+                        <div className="p-2.5 bg-bg-card border border-border-primary rounded-lg">
+                          <p className="text-[11px] text-text-secondary">Equity</p>
+                          <p className="font-mono tabular-nums text-xs font-semibold text-text-primary mt-0.5">
                             {formatCurrency(account.equity, account.currency)}
                           </p>
                         </div>
@@ -443,21 +373,21 @@ export function TradeDetails({
 
                   <Separator />
 
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm">
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-text-secondary">Created</span>
-                      <span className="font-mono text-text-primary">
+                      <span className="font-mono tabular-nums text-text-primary text-right">
                         {formatDateTime(trade.createdAt)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-text-secondary">Updated</span>
-                      <span className="font-mono text-text-primary">
+                      <span className="font-mono tabular-nums text-text-primary text-right">
                         {formatDateTime(trade.updatedAt)}
                       </span>
                     </div>
                     {trade.strategyId && (
-                      <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-text-secondary">Strategy</span>
                         <Badge
                           variant="outline"
@@ -480,12 +410,12 @@ export function TradeDetails({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-border-primary flex justify-between gap-2">
-          <Button variant="outline" onClick={() => onEdit(trade)}>
-            <Edit className="h-4 w-4 mr-2" />
+        <div className="px-5 py-3.5 border-t border-border-primary bg-bg-secondary flex justify-between gap-2">
+          <Button variant="secondary" size="sm" onClick={() => onEdit(trade)}>
+            <Edit className="h-3.5 w-3.5" />
             Edit Trade
           </Button>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose}>
             Close
           </Button>
         </div>
@@ -500,7 +430,7 @@ export function TradeDetails({
           <button
             type="button"
             onClick={() => setZoomedUrl(null)}
-            className="absolute top-4 right-4 p-2 rounded-full bg-bg-card text-text-primary hover:bg-bg-tertiary"
+            className="absolute top-4 right-4 p-2 rounded-full bg-bg-card border border-border-primary text-text-primary hover:bg-bg-tertiary"
             aria-label="Close zoomed screenshot"
           >
             <X className="h-5 w-5" />

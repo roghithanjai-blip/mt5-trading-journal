@@ -19,9 +19,19 @@ describe('App MVP flows', () => {
     expect(baseElement).toBeTruthy();
   });
 
-  it('should have MT5 Journal as the title', () => {
+  it('renders personalized account-holder journal title instead of static Marcus branding', async () => {
     render(<App />);
-    expect(screen.getByText('MT5 Journal')).toBeTruthy();
+    expect(screen.getAllByText("Trader's Journal").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Marcus/i)).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^settings$/i })[0]);
+    const fullNameInput = screen.getByLabelText(/full name/i);
+    fireEvent.change(fullNameInput, { target: { value: 'Roghith Anjai' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Roghith's Journal").length).toBeGreaterThan(0);
+    });
   });
 
   it('can log a new trade and persist it to trade history', async () => {
@@ -53,19 +63,19 @@ describe('App MVP flows', () => {
   it('can navigate across all MVP pages', () => {
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^accounts$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^accounts$/i })[0]);
     expect(screen.getByRole('heading', { name: /trading accounts/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^trade history$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^trade history$/i })[0]);
     expect(screen.getByRole('heading', { name: /trade history/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^analytics$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^analytics$/i })[0]);
     expect(screen.getByRole('heading', { name: /analytics & path breakdown/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^strategies$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^strategies$/i })[0]);
     expect(screen.getByRole('heading', { name: /strategies & tags/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^settings$/i })[0]);
     expect(screen.getByRole('heading', { name: /settings/i })).toBeTruthy();
   });
 

@@ -7,6 +7,8 @@ interface MetricCardProps {
   value: string | number | null;
   format?: 'currency' | 'percent' | 'number' | 'pnl' | 'integer';
   currency?: string;
+  sublabel?: string;
+  tone?: 'auto' | 'neutral' | 'positive' | 'negative';
   trend?: number;
   trendLabel?: string;
   icon?: React.ReactNode;
@@ -18,6 +20,8 @@ export function MetricCard({
   value,
   format = 'number',
   currency = 'USD',
+  sublabel,
+  tone = 'auto',
   trend,
   trendLabel,
   icon,
@@ -33,10 +37,15 @@ export function MetricCard({
     case 'percent':
       formattedValue = formatPercent(value as number);
       break;
-    case 'pnl':
-      formattedValue = formatCurrency(value as number, currency);
-      valueClass = pnlColor(value as number);
+    case 'pnl': {
+      const numeric = value as number | null | undefined;
+      formattedValue =
+        numeric !== null && numeric !== undefined && !Number.isNaN(numeric)
+          ? `${numeric > 0 ? '+' : ''}${formatCurrency(numeric, currency)}`
+          : '—';
+      valueClass = pnlColor(numeric);
       break;
+    }
     case 'integer':
       formattedValue = formatNumber(value as number, {
         minimumFractionDigits: 0,
@@ -47,46 +56,58 @@ export function MetricCard({
       formattedValue = formatNumber(value as number);
   }
 
+  if (tone === 'positive') valueClass = 'text-accent-primary';
+  if (tone === 'negative') valueClass = 'text-accent-danger';
+  if (tone === 'neutral') valueClass = 'text-text-primary';
+
   let trendIcon = null;
   let trendClass = '';
 
   if (trend !== undefined && trend !== null) {
     if (trend > 0) {
-      trendIcon = <TrendingUp className="h-4 w-4" />;
+      trendIcon = <TrendingUp className="h-3.5 w-3.5" />;
       trendClass = 'text-accent-primary';
     } else if (trend < 0) {
-      trendIcon = <TrendingDown className="h-4 w-4" />;
+      trendIcon = <TrendingDown className="h-3.5 w-3.5" />;
       trendClass = 'text-accent-danger';
     } else {
-      trendIcon = <Minus className="h-4 w-4" />;
+      trendIcon = <Minus className="h-3.5 w-3.5" />;
       trendClass = 'text-text-muted';
     }
   }
 
   return (
-    <Card className={cn('h-full', className)}>
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs font-medium text-text-secondary uppercase tracking-wider mb-1">
-              {label}
-            </p>
-            <p className={cn('text-2xl font-semibold font-mono text-text-primary', valueClass)}>
-              {formattedValue}
-            </p>
-            {trend !== undefined && trend !== null && (
-              <div className={cn('flex items-center gap-1 mt-2 text-xs font-medium', trendClass)}>
-                {trendIcon}
-                <span>
-                  {trend >= 0 ? '+' : ''}
-                  {formatNumber(trend)}%
-                </span>
-                {trendLabel && <span className="text-text-muted">vs {trendLabel}</span>}
-              </div>
-            )}
-          </div>
-          {icon && <div className="text-text-muted/50">{icon}</div>}
+    <Card className={cn('h-full', className)} padding="none">
+      <CardContent className="p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 h-full">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-medium text-text-secondary tracking-wide">{label}</p>
+          {icon && <div className="text-text-muted">{icon}</div>}
         </div>
+        <div className="flex items-baseline justify-between gap-2 flex-wrap">
+          <p
+            className={cn(
+              'text-lg sm:text-[20px] font-semibold font-mono tabular-nums text-text-primary leading-tight',
+              valueClass
+            )}
+          >
+            {formattedValue}
+          </p>
+          {sublabel && (
+            <span className="font-mono tabular-nums text-[11px] text-text-secondary">
+              {sublabel}
+            </span>
+          )}
+        </div>
+        {trend !== undefined && trend !== null && (
+          <div className={cn('flex items-center gap-1 text-[11px] font-mono tabular-nums', trendClass)}>
+            {trendIcon}
+            <span>
+              {trend >= 0 ? '+' : ''}
+              {formatNumber(trend)}%
+            </span>
+            {trendLabel && <span className="text-text-muted font-sans">vs {trendLabel}</span>}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

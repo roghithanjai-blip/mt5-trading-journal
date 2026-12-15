@@ -1,6 +1,5 @@
 import { Trade, Strategy } from '@/types';
 import { formatCurrency, formatDateTime, formatNumber, pnlColor, cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/Badge';
 import { TableColumn } from '@/components/ui/Table';
 import { ChevronRight, FileText, Image } from 'lucide-react';
 
@@ -22,7 +21,8 @@ export function TradeRow({
   accountName,
 }: TradeRowProps) {
   const directionIcon = trade.direction === 'long' ? '▲' : '▼';
-  const directionClass = trade.direction === 'long' ? 'text-accent-primary' : 'text-accent-danger';
+  const directionClass =
+    trade.direction === 'long' ? 'text-accent-primary' : 'text-accent-danger';
   const priceDecimals = trade.symbol.includes('JPY')
     ? 3
     : trade.symbol.includes('XAU') || trade.symbol.includes('BTC') || trade.symbol.includes('ETH')
@@ -32,7 +32,7 @@ export function TradeRow({
   return (
     <tr
       onClick={onClick}
-      className="cursor-pointer transition-colors hover:bg-bg-tertiary/50"
+      className="cursor-pointer transition-colors duration-150 hover:bg-bg-secondary group"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -41,7 +41,7 @@ export function TradeRow({
         }
       }}
     >
-      <td className="px-4 py-3 text-text-primary font-mono text-sm whitespace-nowrap">
+      <td className="px-4 py-3 text-text-secondary font-mono tabular-nums text-xs whitespace-nowrap">
         {formatDateTime(trade.entryTime, {
           hour: '2-digit',
           minute: '2-digit',
@@ -49,26 +49,33 @@ export function TradeRow({
           day: 'numeric',
         })}
       </td>
-      <td className="px-4 py-3">
-        <span className="font-medium text-text-primary">{trade.symbol}</span>
+      <td className="px-4 py-3 font-medium text-xs text-text-primary whitespace-nowrap">
+        {trade.symbol}
       </td>
-      <td className="px-4 py-3">
-        <span className={cn('font-medium whitespace-nowrap', directionClass)}>
+      <td className="px-4 py-3 whitespace-nowrap">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-bg-secondary text-[11px] font-medium',
+            directionClass
+          )}
+        >
           {directionIcon} {trade.direction.toUpperCase()}
         </span>
       </td>
-      <td className="px-4 py-3 font-mono text-sm text-text-secondary">
+      <td className="px-4 py-3 font-mono tabular-nums text-xs text-text-primary whitespace-nowrap">
         {formatNumber(trade.volume)}
       </td>
-      <td className="px-4 py-3 font-mono text-sm text-text-secondary">
+      <td className="px-4 py-3 font-mono tabular-nums text-xs text-text-primary whitespace-nowrap">
         {trade.entryPrice.toFixed(priceDecimals)}
       </td>
-      <td className="px-4 py-3 font-mono text-sm text-text-secondary">
+      <td className="px-4 py-3 font-mono tabular-nums text-xs text-text-secondary whitespace-nowrap">
         {trade.exitPrice !== null ? trade.exitPrice.toFixed(priceDecimals) : '—'}
       </td>
       <td className="px-4 py-3 whitespace-nowrap">
         {trade.profit !== null ? (
-          <span className={cn('font-mono font-medium', pnlColor(trade.profit))}>
+          <span
+            className={cn('font-mono tabular-nums text-sm font-medium', pnlColor(trade.profit))}
+          >
             {trade.profit >= 0 ? '+' : ''}
             {formatCurrency(trade.profit, currency)}
           </span>
@@ -76,57 +83,59 @@ export function TradeRow({
           <span className="text-text-muted">—</span>
         )}
       </td>
-      <td className="px-4 py-3">
-        <Badge
-          variant={
-            trade.status === 'open' ? 'warning' : trade.status === 'cancelled' ? 'danger' : 'outline'
-          }
-          size="sm"
-          className="capitalize"
-        >
-          {trade.status}
-        </Badge>
+      <td className="px-4 py-3 whitespace-nowrap">
+        {trade.status === 'open' ? (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-bg-tertiary text-accent-primary text-[11px] font-medium capitalize">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent-primary" />
+            {trade.status}
+          </span>
+        ) : (
+          <span
+            className={cn(
+              'inline-flex items-center px-2 py-0.5 rounded bg-bg-secondary text-[11px] font-medium capitalize',
+              trade.status === 'cancelled' ? 'text-accent-danger' : 'text-text-secondary'
+            )}
+          >
+            {trade.status}
+          </span>
+        )}
       </td>
       <td className="px-4 py-3">
-        <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {accountName && (
-            <Badge variant="info" size="sm">
+            <span className="px-2 py-0.5 rounded bg-bg-secondary border border-border-primary text-[11px] text-text-secondary">
               {accountName}
-            </Badge>
+            </span>
           )}
           {strategy && (
-            <Badge
-              variant="outline"
-              size="sm"
-              style={{ borderColor: `${strategy.color}66`, color: strategy.color }}
-            >
+            <span className="px-2 py-0.5 rounded bg-bg-secondary border border-border-primary text-[11px] text-text-primary">
               {strategy.name}
-            </Badge>
+            </span>
           )}
           {trade.tags.length > 0 && (
-            <Badge variant="outline" size="sm">
+            <span className="px-2 py-0.5 rounded bg-bg-secondary border border-border-primary text-[11px] text-text-secondary">
               {trade.tags.length} tag{trade.tags.length > 1 ? 's' : ''}
-            </Badge>
+            </span>
           )}
           {trade.notes && (
-            <Badge variant="outline" size="sm">
-              <FileText className="h-3 w-3 mr-1" />
-              Notes
-            </Badge>
+            <FileText
+              className="h-3.5 w-3.5 text-text-secondary"
+              aria-label="Has notes"
+            />
           )}
           {trade.screenshotUrls.length > 0 && (
-            <Badge variant="outline" size="sm">
-              <Image className="h-3 w-3 mr-1" />
+            <span className="inline-flex items-center gap-0.5 text-[11px] text-text-secondary">
+              <Image className="h-3.5 w-3.5" aria-label="Has chart screenshot" />
               {trade.screenshotUrls.length}
-            </Badge>
+            </span>
           )}
         </div>
       </td>
-      <td className="px-4 py-3 text-center">
+      <td className="px-4 py-3 text-right">
         <button
           type="button"
           onClick={onViewDetails}
-          className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-tertiary rounded transition-colors"
+          className="p-1 text-text-muted group-hover:text-text-primary hover:bg-bg-tertiary rounded transition-colors"
           aria-label="View trade details"
         >
           <ChevronRight className="h-4 w-4" />
@@ -145,6 +154,6 @@ export const TRADE_COLUMNS: TableColumn<Trade>[] = [
   { key: 'exitPrice', header: 'Exit', width: '100px' },
   { key: 'profit', header: 'P&L', width: '120px' },
   { key: 'status', header: 'Status', width: '100px' },
-  { key: 'tags', header: 'Context', width: '170px' },
-  { key: 'actions', header: '', width: '50px' },
+  { key: 'tags', header: 'Context', width: '180px' },
+  { key: 'actions', header: '', width: '44px' },
 ];

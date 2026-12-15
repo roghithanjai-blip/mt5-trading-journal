@@ -140,3 +140,44 @@ export function truncate(str: string, length: number): string {
 export function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
+
+/**
+ * Derive the account holder's possessive journal title (e.g., "Marcus's Journal").
+ */
+export function resolveAccountHolderName(fullName?: string, email?: string): string {
+  const cleanedName = fullName?.trim();
+  if (cleanedName && cleanedName.toLowerCase() !== 'trader') {
+    const firstToken = cleanedName.split(/\s+/)[0];
+    if (firstToken) return firstToken;
+  }
+
+  const cleanedEmail = email?.trim();
+  if (cleanedEmail && cleanedEmail.toLowerCase() !== 'trader@mt5journal.local') {
+    const localPart = cleanedEmail.split('@')[0] || '';
+    const firstSegment = localPart.split(/[._-]+/).find(Boolean);
+    if (firstSegment) {
+      return firstSegment.charAt(0).toUpperCase() + firstSegment.slice(1);
+    }
+  }
+
+  return 'Trader';
+}
+
+export function formatJournalBrandTitle(fullName?: string, email?: string): string {
+  return `${resolveAccountHolderName(fullName, email)}'s Journal`;
+}
+
+export function getUserInitials(fullName?: string, email?: string): string {
+  const cleaned = fullName?.trim();
+  if (cleaned && cleaned.toLowerCase() !== 'trader') {
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    if (parts[0]) {
+      return parts[0].slice(0, 2).toUpperCase();
+    }
+  }
+  const holder = resolveAccountHolderName(fullName, email);
+  return holder.slice(0, 2).toUpperCase();
+}

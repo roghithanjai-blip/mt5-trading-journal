@@ -14,7 +14,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-text-secondary mb-1.5">
+          <label htmlFor={inputId} className="block text-xs font-medium text-text-secondary mb-1.5">
             {label}
           </label>
         )}
@@ -22,11 +22,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            'w-full px-3 py-2 bg-bg-secondary border border-border-secondary text-text-primary placeholder-text-muted rounded-md',
-            'focus:outline-none focus:ring-2 focus:ring-accent-primary/50 focus:border-accent-primary',
+            'w-full px-3 py-2 bg-bg-secondary border border-border-secondary text-sm text-text-primary placeholder-text-muted rounded-lg',
+            'focus:outline-none focus:border-text-primary',
             'disabled:opacity-50 disabled:cursor-not-allowed',
-            'transition-colors',
-            error && 'border-accent-danger focus:ring-accent-danger/50 focus:border-accent-danger',
+            'transition-colors duration-150',
+            error && 'border-accent-danger focus:border-accent-danger',
             className
           )}
           aria-invalid={error ? 'true' : 'false'}

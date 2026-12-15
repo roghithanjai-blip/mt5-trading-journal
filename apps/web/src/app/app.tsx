@@ -302,6 +302,11 @@ function AppProvider({
         }
 
         if (cancelled) return;
+        const metadataName = (session?.user?.user_metadata?.full_name as string | undefined)?.trim();
+        const syncedSettings =
+          loaded.settings.fullName === 'Trader' && metadataName
+            ? { ...loaded.settings, fullName: metadataName }
+            : loaded.settings;
         setSignedUrlMap(loaded.signedUrlMap);
         setJournal({
           version: 1,
@@ -310,7 +315,7 @@ function AppProvider({
           trades: loaded.trades,
           strategies: loaded.strategies,
           tags: loaded.tags,
-          settings: loaded.settings,
+          settings: syncedSettings,
           isDemoData: false,
         });
       } catch (err) {
@@ -927,6 +932,11 @@ function AppProvider({
       if (isSupabaseConfigured && userId) {
         setIsSyncing(true);
         await saveUserSettingsRecord(userId, settings);
+        if (supabase && settings.fullName.trim()) {
+          await supabase.auth.updateUser({
+            data: { full_name: settings.fullName.trim() },
+          });
+        }
       }
       setJournal((prev) => ({ ...prev, settings }));
     } catch (err) {
@@ -1149,6 +1159,7 @@ function AppRoutes() {
       onSignOut={handleSignOut}
       userName={settings.fullName}
       userEmail={userEmail || settings.email}
+      isSyncing={isSyncing}
     >
       {syncError && (
         <div
@@ -1296,6 +1307,7 @@ function TradeHistoryPage() {
 function AnalyticsPage() {
   const {
     filteredTrades,
+    strategies,
     dashboardMetrics,
     equityCurve,
     dailyPnL,
@@ -1312,6 +1324,7 @@ function AnalyticsPage() {
   return (
     <Analytics
       trades={filteredTrades}
+      strategies={strategies}
       metrics={dashboardMetrics}
       equityCurve={equityCurve}
       dailyPnL={dailyPnL}
@@ -1424,8 +1437,8 @@ function TradeFormModal() {
   const previewScreenshot = rawScreenshot ? signedUrlMap[rawScreenshot] || rawScreenshot : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-bg-card rounded-xl border border-border-primary w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="bg-bg-card rounded-xl border border-border-secondary w-full max-w-3xl max-h-[90vh] overflow-y-auto">
         <AddEditTradeForm
           key={editingTrade?.id || 'new-trade'}
           initialData={editingTrade || undefined}
@@ -1471,19 +1484,34 @@ function AccountFormModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-bg-card rounded-xl border border-border-primary w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <form onSubmit={onSubmit} className="space-y-5 p-6">
-          <h2 className="text-xl font-bold text-text-primary">
-            {isEditing ? 'Edit Trading Account' : 'Add Trading Account'}
-          </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="bg-bg-card rounded-xl border border-border-secondary w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <form onSubmit={onSubmit} className="overflow-hidden">
+          <div className="px-6 py-4 border-b border-border-primary flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-text-primary">
+                {isEditing ? 'Edit Trading Account' : 'Add Trading Account'}
+              </h2>
+              <p className="text-xs text-text-secondary mt-0.5">
+                Connect an MT5 account workspace to track independently or via All Accounts
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closeAccountForm}
+              aria-label="Close modal"
+              className="p-1.5 rounded-lg text-text-secondary hover:bg-bg-secondary hover:text-text-primary transition-colors cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-          <div className="space-y-4">
+          <div className="p-6 space-y-4">
             <Input
               label="Account Name *"
               name="name"
               defaultValue={editingAccount?.name || ''}
-              placeholder="e.g. FTMO Challenge 100k"
+              placeholder="e.g. IC Markets Raw Live"
               required
             />
             <Input
@@ -1513,6 +1541,7 @@ function AccountFormModal() {
                 type="number"
                 min="1"
                 defaultValue={editingAccount?.leverage ?? 30}
+                className="font-mono tabular-nums"
                 required
               />
             </div>
@@ -1523,6 +1552,7 @@ function AccountFormModal() {
                 type="number"
                 step="0.01"
                 defaultValue={editingAccount?.balance ?? 10000}
+                className="font-mono tabular-nums"
                 required
               />
               <Input
@@ -1531,20 +1561,21 @@ function AccountFormModal() {
                 type="number"
                 step="0.01"
                 defaultValue={editingAccount?.equity ?? 10000}
+                className="font-mono tabular-nums"
               />
             </div>
-            <label className="flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
+            <label className="flex items-center justify-between p-3 rounded-lg bg-bg-secondary border border-border-primary text-xs text-text-primary cursor-pointer">
+              <span>Active Account — Included in All Accounts aggregation</span>
               <input
                 type="checkbox"
                 name="isActive"
                 defaultChecked={editingAccount?.isActive ?? true}
                 className="h-4 w-4 accent-accent-primary"
               />
-              Account is active
             </label>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-border-primary">
+          <div className="px-6 py-4 bg-bg-secondary flex justify-end gap-2.5 border-t border-border-primary">
             <Button type="button" variant="outline" onClick={closeAccountForm}>
               Cancel
             </Button>
@@ -1577,8 +1608,8 @@ function StrategyFormModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-bg-card rounded-xl border border-border-primary w-full max-w-md max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="bg-bg-card rounded-xl border border-border-secondary w-full max-w-md max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-5 p-6">
           <h2 className="text-xl font-bold text-text-primary">
             {isEditing ? 'Edit Strategy' : 'Add New Strategy'}
@@ -1657,8 +1688,8 @@ function TagFormModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-bg-card rounded-xl border border-border-primary w-full max-w-sm max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="bg-bg-card rounded-xl border border-border-secondary w-full max-w-sm max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-5 p-6">
           <h2 className="text-xl font-bold text-text-primary">
             {isEditing ? 'Edit Tag' : 'Add New Tag'}
